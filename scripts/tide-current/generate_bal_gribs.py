@@ -45,7 +45,7 @@ import numpy as np
 import xarray as xr
 import copernicusmarine
 
-from grib2_writer import check_uniform, encode_grib2, retry
+from grib2_writer import check_uniform, encode_grib2, retry, water_level_at, water_level_source
 
 # sources/cmems_bal.py is the single source of truth for the CMEMS BAL
 # region metadata (REGIONS) and dataset id — it is stdlib-only and lives in
@@ -59,6 +59,11 @@ import cmems_bal  # noqa: E402
 
 REGIONS = cmems_bal.REGIONS
 DATASET_ID = cmems_bal.DATASET_ID
+# Sea surface height for the water level messages (the plugin's S-104
+# output): a variable of the currents dataset itself (SSH_DATASET_ID None)
+# or of a sibling dataset on the same grid and times.
+SSH_DATASET_ID = None
+SSH_VARIABLE = "sla"
 
 
 def process_region(rid, r, out_dir, forecast_hours_override=None):
@@ -79,7 +84,7 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
         copernicusmarine.subset,
         label=rid,
         dataset_id=DATASET_ID,
-        variables=["uo", "vo"],
+        variables=["uo", "vo"] + ([SSH_VARIABLE] if SSH_DATASET_ID is None else []),
         minimum_longitude=b["min_lon"],
         maximum_longitude=b["max_lon"],
         minimum_latitude=b["min_lat"],
@@ -94,8 +99,34 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
         disable_progress_bar=True,
     )
 
-    au, av, avu, avv, ah = [], [], [], [], []
+    ssh_path = None
+    if SSH_DATASET_ID is not None:
+        ssh_path = os.path.join(out_dir, f"_{rid}_ssh.nc")
+        try:
+            retry(
+                copernicusmarine.subset,
+                label=f"{rid} ssh",
+                dataset_id=SSH_DATASET_ID,
+                variables=[SSH_VARIABLE],
+                minimum_longitude=b["min_lon"],
+                maximum_longitude=b["max_lon"],
+                minimum_latitude=b["min_lat"],
+                maximum_latitude=b["max_lat"],
+                start_datetime=now.strftime("%Y-%m-%dT%H:%M:%S"),
+                end_datetime=end.strftime("%Y-%m-%dT%H:%M:%S"),
+                output_filename=os.path.basename(ssh_path),
+                output_directory=out_dir,
+                overwrite=True,
+                disable_progress_bar=True,
+            )
+        except Exception as e:
+            # The water level is an extra: the currents still go out without it.
+            print(f"  {rid}: no water level ({type(e).__name__}: {e})", file=sys.stderr)
+            ssh_path = None
+
+    au, av, avu, avv, ah, al, avl = [], [], [], [], [], [], []
     ds = xr.open_dataset(nc_path)
+    ssh_ds = xr.open_dataset(ssh_path) if ssh_path else ds
     try:
         if "depth" in ds.dims:
             if ds.sizes["depth"] != 1:
@@ -122,6 +153,7 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
         inc_lon = (lon[-1] - lon[0]) / (ni - 1) if ni > 1 else 0.0
         check_uniform(lat, inc_lat, "latitude", rid)
         check_uniform(lon, inc_lon, "longitude", rid)
+        ssh = water_level_source(ssh_ds, ds, SSH_VARIABLE, rid)
 
         ref_time = times[0]
         bd = int(np.datetime_as_string(ref_time, unit="D").replace("-", ""))
@@ -141,20 +173,28 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
             valid = np.isfinite(u) & np.isfinite(v)
             step = round((times[i] - ref_time) / np.timedelta64(1, "h"))
 
+            level = water_level_at(ssh, times[i], flip_lat, flip_lon)
+
             au.append(u)
             av.append(v)
             avu.append(valid)
             avv.append(valid)
             ah.append(step)
+            al.append(level)
+            avl.append(None if level is None else np.isfinite(level))
     finally:
         ds.close()
         os.remove(nc_path)
+        if ssh_path:
+            ssh_ds.close()
+            os.remove(ssh_path)
 
     if not au:
         return None
     encode_grib2(
         float(lat[0]), float(lon[0]), inc_lat, inc_lon, ni, nj,
         au, av, avu, avv, ah, bd, bt, out,
+        all_level=al, all_valid_level=avl,
     )
     return out
 
