@@ -162,6 +162,14 @@ def _extract_uv(ds: xr.Dataset) -> tuple:
     return u, v
 
 
+def _extract_zeta(ds: xr.Dataset):
+    """Free surface above mean sea level (`zeta`) for the water level
+    message, or None when the file has none."""
+    if "zeta" not in ds:
+        return None
+    return ds["zeta"].isel(time=0).values.astype(np.float64)
+
+
 def _native_spacing(lat: np.ndarray, lon: np.ndarray, mid: str) -> float:
     """Native grid spacing in degrees, verifying lat and lon spacing agree
     (block pooling below assumes a single uniform step works for both
@@ -207,7 +215,7 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
     lat_p = lon_p = None
     inc_lat = inc_lon = None
 
-    au, av, avu, avv, ah = [], [], [], [], []
+    au, av, avu, avv, ah, al, avl = [], [], [], [], [], [], []
 
     for h in hours:
         url = _dods_url(mid, upper, ch, d, h)
@@ -260,6 +268,7 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                 check_uniform(lon_p[0, :], inc_lon, "longitude", mid)
 
             u, v = _extract_uv(ds)
+            zeta = _extract_zeta(ds)
         except Exception as e:
             print(f"    SKIP +{h:03d}h: {e}", file=sys.stderr)
             continue
@@ -269,9 +278,11 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
         if flip_j:
             u = u[::-1, :]
             v = v[::-1, :]
+            zeta = zeta[::-1, :] if zeta is not None else None
         if flip_i:
             u = u[:, ::-1]
             v = v[:, ::-1]
+            zeta = zeta[:, ::-1] if zeta is not None else None
 
         # Land AND non-finite values (even at points the static mask calls
         # wet) are both treated as missing before pooling — a masked-wet
@@ -289,6 +300,13 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
         avu.append(count_u > 0)
         avv.append(count_v > 0)
         ah.append(h)
+        if zeta is None:
+            al.append(None)
+            avl.append(None)
+        else:
+            zeta_p, count_z = _pool_weighted(zeta, mask & np.isfinite(zeta), pool_step)
+            al.append(zeta_p)
+            avl.append(count_z > 0)
 
     if not au:
         return None
@@ -298,6 +316,7 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
     encode_grib2(
         float(lat_p[0, 0]), float(lon_p[0, 0]), inc_lat, inc_lon, ni, nj,
         au, av, avu, avv, ah, bd, bt, out,
+        all_level=al, all_valid_level=avl,
     )
     return out
 

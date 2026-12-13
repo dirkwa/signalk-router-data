@@ -6,7 +6,9 @@
 Shared GRIB2 encoding tail for the daily current-forecast generators
 (generate_ofs_gribs.py, generate_ibi_gribs.py, generate_ciops_gribs.py, ...). Extracted once a second
 generator needed the identical output side: grid_simple packing, discipline
-10 "oceanographic" / category 1 "currents", params 2=u/3=v, bitmap-encoded
+10 "oceanographic" / category 1 "currents", params 2=u/3=v (and, when the
+model has it, category 3 param 1 "deviation of sea level from mean" for the
+water level), bitmap-encoded
 missing values, regular_ll south->north / west->east scanning. Each caller
 owns everything upstream of this (fetching, pooling/regridding, per-model
 quirks) — this module only knows how to write already-regular-grid u/v
@@ -84,8 +86,14 @@ def pool_weighted(arr: np.ndarray, valid: np.ndarray, step: int) -> tuple:
     return mean, count
 
 
+# Water level message: discipline 10, category 3 "surface properties",
+# param 1 "deviation of sea level from mean" (m) — what ocean models give as
+# their sea surface height (zos, zeta). The plugin writes it as S-104.
+WATER_LEVEL = (3, 1)
+
+
 def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, time_val, step, is_u,
-              bits_per_value=None):
+              bits_per_value=None, parameter=None):
     import eccodes as ec
 
     gid = ec.codes_grib_new_from_samples("GRIB2")
@@ -116,12 +124,14 @@ def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, ti
         ec.codes_set(gid, "iScansNegatively", 0)
         ec.codes_set(gid, "jScansPositively", 1)
         ec.codes_set(gid, "discipline", 10)
-        ec.codes_set(gid, "parameterCategory", 1)
         # 2 = u-component (eastward), 3 = v-component (northward) — the
         # plugin (src/gribcurrents.ts isCurrentField/buildSlots) pairs
         # strictly on params (2,3) or (0,1); u=1/v=2 would be silently
-        # misread as something else entirely.
-        ec.codes_set(gid, "parameterNumber", 2 if is_u else 3)
+        # misread as something else entirely. `parameter` overrides both
+        # (category, number), e.g. WATER_LEVEL.
+        category, number = parameter if parameter is not None else (1, 2 if is_u else 3)
+        ec.codes_set(gid, "parameterCategory", category)
+        ec.codes_set(gid, "parameterNumber", number)
         ec.codes_set(gid, "packingType", "grid_simple")
         # None keeps eccodes' default (24 bits). 12 bits still resolves
         # currents to ~1 mm/s; see generate_dcsm_gribs.py.
@@ -138,7 +148,12 @@ def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, ti
 
 
 def encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, all_u, all_v, all_valid_u, all_valid_v, hours, bd, bt, path,
-                 bits_per_value=None):
+                 bits_per_value=None, all_level=None, all_valid_level=None):
+    """Writes u and v per hour, plus the water level where `all_level` gives
+    one for that hour (None entries, or no `all_level` at all, write none) —
+    on the same grid, metres above mean sea level."""
+    levels = all_level if all_level is not None else [None] * len(hours)
+    valid_levels = all_valid_level if all_valid_level is not None else [None] * len(hours)
     # Written to a temp name and renamed only on success: the workflows
     # upload every ./*.grb2 in the output dir, so a failed encode must never
     # leave a truncated file under the final name (it would clobber the
@@ -146,11 +161,17 @@ def encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, all_u, all_v, all_valid_u
     tmp = path + ".tmp"
     try:
         with open(tmp, "wb") as f:
-            for h, u, v, valid_u, valid_v in zip(hours, all_u, all_v, all_valid_u, all_valid_v):
+            for h, u, v, valid_u, valid_v, level, valid_level in zip(
+                    hours, all_u, all_v, all_valid_u, all_valid_v, levels, valid_levels):
                 write_msg(f, u, valid_u, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h, True,
                           bits_per_value)
                 write_msg(f, v, valid_v, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h, False,
                           bits_per_value)
+                if level is not None:
+                    # Heights need finer steps than currents: keep eccodes'
+                    # default packing, not the caller's current-sized one.
+                    write_msg(f, level, valid_level, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h, False,
+                              parameter=WATER_LEVEL)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -174,3 +195,39 @@ def retry(fn, *, label, attempts=3, delay=30, **kwargs):
             print(f"  {label}: attempt {i}/{attempts} failed "
                   f"({type(e).__name__}: {e}); retrying in {wait}s", file=sys.stderr)
             time.sleep(wait)
+
+
+def water_level_source(ssh_ds, ds, variable, label):
+    """The sea surface height variable for the water level messages, or None
+    (with a note) when the dataset lacks it or lies on another grid than the
+    currents in `ds` — the messages share the currents' grid definition."""
+    if variable not in ssh_ds:
+        print(f"  {label}: no {variable} in the dataset — no water level", file=sys.stderr)
+        return None
+    if ssh_ds is not ds:
+        for axis in ("latitude", "longitude"):
+            a = ssh_ds[axis].values
+            b = ds[axis].values
+            if a.shape != b.shape or not np.allclose(a, b, atol=1e-6):
+                print(f"  {label}: {variable} {axis} differs from the currents' — no water level", file=sys.stderr)
+                return None
+    ssh = ssh_ds[variable]
+    if "depth" in ssh.dims:
+        ssh = ssh.isel(depth=0)
+    return ssh
+
+
+def water_level_at(ssh, time, flip_lat, flip_lon):
+    """The water level field at `time` in the currents' scan order, or None
+    when there is no source or no field at exactly that time."""
+    if ssh is None:
+        return None
+    try:
+        level = ssh.sel(time=time).values.astype(np.float64)
+    except KeyError:
+        return None
+    if flip_lat:
+        level = level[::-1, :]
+    if flip_lon:
+        level = level[:, ::-1]
+    return level
