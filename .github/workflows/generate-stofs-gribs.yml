@@ -44,7 +44,7 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          pip install -q numpy scipy h5py fsspec aiohttp eccodes
+          pip install -q numpy scipy h5py fsspec aiohttp eccodes netCDF4
 
       # The mesh does not change between runs; a stale cache is detected
       # and rebuilt by the generator, so any key that changes now and then

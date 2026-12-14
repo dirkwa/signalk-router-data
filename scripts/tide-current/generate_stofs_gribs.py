@@ -42,7 +42,7 @@ Usage:
     python generate_stofs_gribs.py [--output-dir DIR] [--regions r1,r2]
         [--run YYYYMMDDHH] [--mesh-cache DIR] [--forecast-hours N]
 
-Requires: numpy, scipy, h5py, fsspec, aiohttp, eccodes.
+Requires: numpy, scipy, h5py, fsspec, aiohttp, eccodes, netCDF4 (imported by generate_dcsm_gribs).
 """
 
 import argparse

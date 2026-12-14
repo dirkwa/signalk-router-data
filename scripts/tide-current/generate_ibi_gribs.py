@@ -50,7 +50,9 @@ import numpy as np
 import xarray as xr
 import copernicusmarine
 
-from grib2_writer import check_uniform, encode_grib2, retry, water_level_at, water_level_source
+from grib2_writer import (
+    check_uniform, encode_grib2, fetch_mdt, retry, subset_currents, water_level_at, water_level_source,
+)
 
 # sources/cmems_ibi.py is the single source of truth for the CMEMS IBI
 # region metadata (REGIONS) and dataset id — it is stdlib-only and lives in
@@ -69,6 +71,10 @@ DATASET_ID = cmems_ibi.DATASET_ID
 # or of a sibling dataset on the same grid and times.
 SSH_DATASET_ID = None
 SSH_VARIABLE = "zos"
+# zos is a height above the geoid; the model's mean sea surface (its mean
+# dynamic topography, from the static dataset on the same grid) is taken off
+# so the water level is about mean sea level.
+MDT_DATASET_ID = "cmems_mod_ibi_phy_anfc_0.027deg-3D_static"
 
 
 def process_region(rid, r, out_dir, forecast_hours_override=None):
@@ -85,11 +91,12 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
     end = now + timedelta(hours=forecast_hours)
 
     nc_path = os.path.join(out_dir, f"_{rid}_raw.nc")
-    retry(
+    subset_currents(
         copernicusmarine.subset,
         label=rid,
         dataset_id=DATASET_ID,
-        variables=["uo", "vo"] + ([SSH_VARIABLE] if SSH_DATASET_ID is None else []),
+        variables=["uo", "vo"],
+        optional=[SSH_VARIABLE] if SSH_DATASET_ID is None else [],
         minimum_longitude=b["min_lon"],
         maximum_longitude=b["max_lon"],
         minimum_latitude=b["min_lat"],
@@ -127,9 +134,25 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
             print(f"  {rid}: no water level ({type(e).__name__}: {e})", file=sys.stderr)
             ssh_path = None
 
+    mdt_path = None
+    if MDT_DATASET_ID is not None:
+        mdt_path = os.path.join(out_dir, f"_{rid}_mdt.nc")
+        if not fetch_mdt(
+            copernicusmarine.subset,
+            label=rid,
+            dataset_id=MDT_DATASET_ID,
+            path=mdt_path,
+            minimum_longitude=b["min_lon"],
+            maximum_longitude=b["max_lon"],
+            minimum_latitude=b["min_lat"],
+            maximum_latitude=b["max_lat"],
+        ):
+            mdt_path = None
+
     au, av, avu, avv, ah, al, avl = [], [], [], [], [], [], []
     ds = xr.open_dataset(nc_path)
     ssh_ds = xr.open_dataset(ssh_path) if ssh_path else ds
+    mdt_ds = xr.open_dataset(mdt_path) if mdt_path else None
     try:
         lat = ds["latitude"].values.astype(np.float64)
         lon = ds["longitude"].values.astype(np.float64)
@@ -152,7 +175,7 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
         inc_lon = (lon[-1] - lon[0]) / (ni - 1) if ni > 1 else 0.0
         check_uniform(lat, inc_lat, "latitude", rid)
         check_uniform(lon, inc_lon, "longitude", rid)
-        ssh = water_level_source(ssh_ds, ds, SSH_VARIABLE, rid)
+        ssh = water_level_source(ssh_ds, ds, SSH_VARIABLE, rid, mdt_ds, needs_mdt=MDT_DATASET_ID is not None)
 
         ref_time = times[0]
         bd = int(np.datetime_as_string(ref_time, unit="D").replace("-", ""))
@@ -187,6 +210,9 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
         if ssh_path:
             ssh_ds.close()
             os.remove(ssh_path)
+        if mdt_path:
+            mdt_ds.close()
+            os.remove(mdt_path)
 
     if not au:
         return None

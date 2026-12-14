@@ -30,7 +30,8 @@ value at a position.
    Réunion, Mayotte and Saint-Pierre-et-Miquelon. Within 50 km of them,
    EOT20 (below) is scaled to their NM, with no margin, since NM is the
    charts' own datum. Leave-one-out over the 129 ports with a neighbour:
-   median -0.01 m, 13 % off by more than 0.1 m, 2.3 % by more than 0.3 m.
+   median -0.01 m; 13 % give more than 0.1 m too much water, 2.3 % more
+   than 0.3 m.
    Metropolitan ports are left out: BathyElli covers them.
 5. **Everywhere else**: the [EOT20](https://doi.org/10.17882/79489) tide
    model (DGFI-TUM, CC BY 4.0) on its 1/8° grid. LAT is the lowest tide
@@ -71,10 +72,9 @@ is metres LAT lies below MSL; `nodata` marks no value.
   2 GB); unzip `ocean_tides.zip` from it.
 - TICON-3: `TICON_3.txt` from
   [PANGAEA](https://download.pangaea.de/dataset/951610/files/TICON_3.zip).
-- BathyElli v2.1 ZH and NM: the `BATHYELLI_ZH_ell_V2_1` and
-  `BATHYELLI_NM_ell_V2_1` packages (group `BATHYELLI_2_1_PACK_DL`) from Shom's download service
-  `https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup`,
-  unpacked.
+- BathyElli v2.1 ZH and NM, unpacked:
+  `https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/BATHYELLI_2_1_PACK_DL/prepackage/BATHYELLI_ZH_ell_V2_1/file/BATHYELLI_ZH_ell_V2_1.7z`
+  and the same with `NM` in place of `ZH`.
 - RAM: `RAM_PACK.7z` from
   `https://services.data.shom.fr/public/download/prepackageGroup/RAM_PACK_DL/prepackage/RAM_PACK/file/RAM_PACK.7z`;
   its `RAM_PACK/CSV/RAM.csv`.

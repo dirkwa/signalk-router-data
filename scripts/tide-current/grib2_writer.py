@@ -197,24 +197,76 @@ def retry(fn, *, label, attempts=3, delay=30, **kwargs):
             time.sleep(wait)
 
 
-def water_level_source(ssh_ds, ds, variable, label):
-    """The sea surface height variable for the water level messages, or None
-    (with a note) when the dataset lacks it or lies on another grid than the
-    currents in `ds` — the messages share the currents' grid definition."""
+def subset_currents(subset, *, label, variables, optional, **kwargs):
+    """Subset the currents with the optional variables (the water level)
+    when the dataset has them; a dataset that lacks one fails the whole
+    request, so the currents are then asked for alone."""
+    if optional:
+        try:
+            return retry(subset, label=label, variables=variables + optional, **kwargs)
+        except Exception as e:
+            print(f"  {label}: subset with {', '.join(optional)} failed ({type(e).__name__}: {e}); "
+                  "retrying without", file=sys.stderr)
+    return retry(subset, label=label, variables=variables, **kwargs)
+
+
+def fetch_mdt(subset, *, label, dataset_id, path, **bounds):
+    """Fetch the model's mean dynamic topography (its mean sea surface above
+    the geoid) into `path`; False (with a note) when that fails."""
+    try:
+        retry(
+            subset,
+            label=f"{label} mdt",
+            dataset_id=dataset_id,
+            variables=["mdt"],
+            output_filename=os.path.basename(path),
+            output_directory=os.path.dirname(path),
+            overwrite=True,
+            disable_progress_bar=True,
+            **bounds,
+        )
+        return True
+    except Exception as e:
+        print(f"  {label}: no mean dynamic topography ({type(e).__name__}: {e}) — no water level", file=sys.stderr)
+        return False
+
+
+def _same_grid(a, b, label, what):
+    for axis in ("latitude", "longitude"):
+        x = a[axis].values
+        y = b[axis].values
+        if x.shape != y.shape or not np.allclose(x, y, atol=1e-6):
+            print(f"  {label}: {what} {axis} differs from the currents' — no water level", file=sys.stderr)
+            return False
+    return True
+
+
+def water_level_source(ssh_ds, ds, variable, label, mdt_ds=None, needs_mdt=False):
+    """The water level above the model's mean sea surface for the water level
+    messages, or None (with a note) when the dataset lacks it or lies on
+    another grid than the currents in `ds` — the messages share the currents'
+    grid definition. A height above the geoid (`needs_mdt`) has the model's
+    mean dynamic topography from `mdt_ds` taken off, and without it gives no
+    water level."""
     if variable not in ssh_ds:
         print(f"  {label}: no {variable} in the dataset — no water level", file=sys.stderr)
         return None
-    if ssh_ds is not ds:
-        for axis in ("latitude", "longitude"):
-            a = ssh_ds[axis].values
-            b = ds[axis].values
-            if a.shape != b.shape or not np.allclose(a, b, atol=1e-6):
-                print(f"  {label}: {variable} {axis} differs from the currents' — no water level", file=sys.stderr)
-                return None
+    if ssh_ds is not ds and not _same_grid(ssh_ds, ds, label, variable):
+        return None
     ssh = ssh_ds[variable]
     if "depth" in ssh.dims:
         ssh = ssh.isel(depth=0)
-    return ssh
+    if not needs_mdt:
+        return ssh
+    if mdt_ds is None or "mdt" not in mdt_ds or not _same_grid(mdt_ds, ds, label, "mdt"):
+        if mdt_ds is not None:
+            print(f"  {label}: no usable mean dynamic topography — no water level", file=sys.stderr)
+        return None
+    mdt = mdt_ds["mdt"]
+    for dim in ("time", "depth"):
+        if dim in mdt.dims:
+            mdt = mdt.isel({dim: 0})
+    return ssh - mdt.transpose("latitude", "longitude").values
 
 
 def water_level_at(ssh, time, flip_lat, flip_lon):

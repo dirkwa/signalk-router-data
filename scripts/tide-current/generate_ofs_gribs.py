@@ -268,7 +268,12 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                 check_uniform(lon_p[0, :], inc_lon, "longitude", mid)
 
             u, v = _extract_uv(ds)
-            zeta = _extract_zeta(ds)
+            try:
+                zeta = _extract_zeta(ds)
+            except Exception as e:
+                # The water level is an extra: the hour's currents still go out.
+                print(f"    +{h:03d}h: no water level ({e})", file=sys.stderr)
+                zeta = None
         except Exception as e:
             print(f"    SKIP +{h:03d}h: {e}", file=sys.stderr)
             continue
