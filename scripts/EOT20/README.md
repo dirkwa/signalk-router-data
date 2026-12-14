@@ -23,7 +23,16 @@ value at a position.
 3. **Netherlands**: NSGI NLGEO2018 (NAP, standing in for mean sea level)
    minus NLLAT2018, within its EPSG area of use. CC BY 4.0, from the PROJ
    CDN.
-4. **Everywhere else**: the [EOT20](https://doi.org/10.17882/79489) tide
+4. **French overseas ports**: Shom's [Références Altimétriques
+   Maritimes](https://diffusion.shom.fr/references-altimetriques-maritimes-ram.html)
+   (RAM, Licence Ouverte Etalab 2.0) give mean sea level above chart datum
+   (NM) at 162 ports of New Caledonia, Polynesia, the Antilles, Guiana,
+   Réunion, Mayotte and Saint-Pierre-et-Miquelon. Within 50 km of them,
+   EOT20 (below) is scaled to their NM, with no margin, since NM is the
+   charts' own datum. Leave-one-out over the 129 ports with a neighbour:
+   median -0.01 m, 13 % off by more than 0.1 m, 2.3 % by more than 0.3 m.
+   Metropolitan ports are left out: BathyElli covers them.
+5. **Everywhere else**: the [EOT20](https://doi.org/10.17882/79489) tide
    model (DGFI-TUM, CC BY 4.0) on its 1/8° grid. LAT is the lowest tide
    predicted hourly over 19 years from its astronomical constituents (S1,
    SA and SSA left out). Within 100 km of a coastal tide gauge of
@@ -66,6 +75,9 @@ is metres LAT lies below MSL; `nodata` marks no value.
   `BATHYELLI_NM_ell_V2_1` packages (group `BATHYELLI_2_1_PACK_DL`) from Shom's download service
   `https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup`,
   unpacked.
+- RAM: `RAM_PACK.7z` from
+  `https://services.data.shom.fr/public/download/prepackageGroup/RAM_PACK_DL/prepackage/RAM_PACK/file/RAM_PACK.7z`;
+  its `RAM_PACK/CSV/RAM.csv`.
 - From https://cdn.proj.org: `dk_sdfi_dkmsl_2023.tif`,
   `dk_sdfi_dklat_2023.tif`, `nl_nsgi_nlgeo2018.tif`,
   `nl_nsgi_nllat2018.tif`.
@@ -73,7 +85,7 @@ is metres LAT lies below MSL; `nodata` marks no value.
 ```sh
 pip install -r requirements.txt
 python3 msl_lat.py --eot20 <dir>/ocean_tides --ticon TICON_3.txt \
-  --bathyelli <dir> --proj <dir> ../../datums/msl-lat.gz
+  --bathyelli <dir> --proj <dir> --ram RAM.csv ../../datums/msl-lat.gz
 ```
 
 It takes about 15 minutes on four cores and 4 GB of memory.
