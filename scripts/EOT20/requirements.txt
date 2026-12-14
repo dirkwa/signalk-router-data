@@ -1,0 +1,7 @@
+# Dependencies for the MSL-LAT separation surface
+numpy
+scipy
+xarray
+netCDF4
+tifffile
+pyTMD>=3.1
