@@ -51,7 +51,7 @@ import xarray as xr
 import copernicusmarine
 
 from grib2_writer import (
-    check_uniform, encode_grib2, fetch_mdt, retry, subset_currents, water_level_at, water_level_source,
+    check_uniform, encode_grib2, fetch_mdt, open_optional, retry, subset_currents, water_level_at, water_level_source,
 )
 
 # sources/cmems_ibi.py is the single source of truth for the CMEMS IBI
@@ -150,10 +150,11 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
             mdt_path = None
 
     au, av, avu, avv, ah, al, avl = [], [], [], [], [], [], []
-    ds = xr.open_dataset(nc_path)
-    ssh_ds = xr.open_dataset(ssh_path) if ssh_path else ds
-    mdt_ds = xr.open_dataset(mdt_path) if mdt_path else None
+    ds = ssh_ds = mdt_ds = None
     try:
+        ds = xr.open_dataset(nc_path)
+        ssh_ds = open_optional(xr.open_dataset, ssh_path, rid, "sea surface height") if ssh_path else ds
+        mdt_ds = open_optional(xr.open_dataset, mdt_path, rid, "mean dynamic topography") if mdt_path else None
         lat = ds["latitude"].values.astype(np.float64)
         lon = ds["longitude"].values.astype(np.float64)
         times = ds["time"].values
@@ -205,13 +206,16 @@ def process_region(rid, r, out_dir, forecast_hours_override=None):
             al.append(level)
             avl.append(None if level is None else np.isfinite(level))
     finally:
-        ds.close()
+        if ds is not None:
+            ds.close()
         os.remove(nc_path)
         if ssh_path:
-            ssh_ds.close()
+            if ssh_ds is not None:
+                ssh_ds.close()
             os.remove(ssh_path)
         if mdt_path:
-            mdt_ds.close()
+            if mdt_ds is not None:
+                mdt_ds.close()
             os.remove(mdt_path)
 
     if not au:

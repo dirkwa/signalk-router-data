@@ -218,6 +218,7 @@ def fetch_mdt(subset, *, label, dataset_id, path, **bounds):
             subset,
             label=f"{label} mdt",
             dataset_id=dataset_id,
+            dataset_part="mdt",
             variables=["mdt"],
             output_filename=os.path.basename(path),
             output_directory=os.path.dirname(path),
@@ -229,6 +230,16 @@ def fetch_mdt(subset, *, label, dataset_id, path, **bounds):
     except Exception as e:
         print(f"  {label}: no mean dynamic topography ({type(e).__name__}: {e}) — no water level", file=sys.stderr)
         return False
+
+
+def open_optional(open_dataset, path, label, what):
+    """Open a dataset only the water level needs; None (with a note) when
+    that fails, so the currents are still written."""
+    try:
+        return open_dataset(path)
+    except Exception as e:
+        print(f"  {label}: cannot open the {what} ({type(e).__name__}: {e}) — no water level", file=sys.stderr)
+        return None
 
 
 def _same_grid(a, b, label, what):
@@ -248,6 +259,8 @@ def water_level_source(ssh_ds, ds, variable, label, mdt_ds=None, needs_mdt=False
     grid definition. A height above the geoid (`needs_mdt`) has the model's
     mean dynamic topography from `mdt_ds` taken off, and without it gives no
     water level."""
+    if ssh_ds is None:
+        return None
     if variable not in ssh_ds:
         print(f"  {label}: no {variable} in the dataset — no water level", file=sys.stderr)
         return None
@@ -256,17 +269,23 @@ def water_level_source(ssh_ds, ds, variable, label, mdt_ds=None, needs_mdt=False
     ssh = ssh_ds[variable]
     if "depth" in ssh.dims:
         ssh = ssh.isel(depth=0)
-    if not needs_mdt:
-        return ssh
-    if mdt_ds is None or "mdt" not in mdt_ds or not _same_grid(mdt_ds, ds, label, "mdt"):
-        if mdt_ds is not None:
-            print(f"  {label}: no usable mean dynamic topography — no water level", file=sys.stderr)
+    if needs_mdt:
+        if mdt_ds is None or "mdt" not in mdt_ds or not _same_grid(mdt_ds, ds, label, "mdt"):
+            if mdt_ds is not None:
+                print(f"  {label}: no usable mean dynamic topography — no water level", file=sys.stderr)
+            return None
+        mdt = mdt_ds["mdt"]
+        for dim in ("time", "depth"):
+            if dim in mdt.dims:
+                mdt = mdt.isel({dim: 0})
+    try:
+        # Read now, so a file that fails to read costs the water level only.
+        if needs_mdt:
+            return ssh.load() - mdt.transpose("latitude", "longitude").values
+        return ssh.load()
+    except Exception as e:
+        print(f"  {label}: cannot read the {variable} ({type(e).__name__}: {e}) — no water level", file=sys.stderr)
         return None
-    mdt = mdt_ds["mdt"]
-    for dim in ("time", "depth"):
-        if dim in mdt.dims:
-            mdt = mdt.isel({dim: 0})
-    return ssh - mdt.transpose("latitude", "longitude").values
 
 
 def water_level_at(ssh, time, flip_lat, flip_lon):

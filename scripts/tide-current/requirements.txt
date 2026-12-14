@@ -7,7 +7,7 @@
 #   numpy xarray netCDF4 eccodes scipy fsspec aiohttp h5netcdf h5py
 #
 # generate_stofs_gribs.py (NOAA STOFS-2D-Global, its own workflow) additionally requires:
-#   numpy scipy h5py fsspec aiohttp eccodes
+#   numpy scipy h5py fsspec aiohttp eccodes netCDF4 (generate_dcsm_gribs, whose helpers it uses, imports it)
 #
 # generate_ciops_gribs.py (ECCC CIOPS, its own workflow) additionally requires:
 #   numpy netCDF4 eccodes
