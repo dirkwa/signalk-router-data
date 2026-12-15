@@ -104,6 +104,13 @@ DEFAULT_RES_DEG = 0.05
 # only 3 more of ~4554 blocks are lost. Less water is the safe direction.
 WL_MIN_DEPTH_M = 0.3
 
+# Curvilinear output times: on the hour within ON_HOUR_TOL_H -> rounded to the
+# hour; otherwise interpolated to whole hours between neighbours closer than
+# MAX_INTERP_GAP_H. Times closer than DUP_TIME_TOL_H count as the same time.
+ON_HOUR_TOL_H = 0.05
+MAX_INTERP_GAP_H = 1.5
+DUP_TIME_TOL_H = 0.05
+
 
 def _regulargrid_name(model_id: str, cycle: str, d: date, hour: int) -> str:
     tag = f"f{hour:03d}" if hour >= 0 else f"n{abs(hour):03d}"
@@ -445,6 +452,49 @@ def _target_grid(bounds: dict, target_res_deg: float) -> tuple:
     return lon_g, lat_g, lats, lons
 
 
+def _merge_nowcast_forecast(recs):
+    """Time-ordered records, a nowcast one dropped when a forecast one lies
+    within DUP_TIME_TOL_H of it (SJROFS: the last nowcast time is the first
+    forecast time)."""
+    fc = [r["t"] for r in recs if r["kind"] == "forecast"]
+    keep = [r for r in recs
+            if r["kind"] == "forecast" or not any(abs(r["t"] - t) < DUP_TIME_TOL_H for t in fc)]
+    return sorted(keep, key=lambda r: r["t"])
+
+
+def _interp_whole_hours(recs, mid):
+    """(hour, record) for every whole hour from ceil(first) to floor(last),
+    linearly interpolated between the two neighbouring records, which must be
+    less than MAX_INTERP_GAP_H apart (else the hour is skipped and printed).
+    Never extrapolates. Interpolates the regridded fields; a cell is valid
+    only if valid at both neighbours (water level likewise)."""
+    out = []
+    if not recs:
+        return out
+    ts = np.array([r["t"] for r in recs])
+    for h in range(int(np.ceil(ts[0] - 1e-9)), int(np.floor(ts[-1] + 1e-9)) + 1):
+        k = int(np.searchsorted(ts, h, side="right")) - 1  # ts[k] <= h
+        if abs(ts[k] - h) < 1e-6:
+            out.append((h, recs[k]))
+            continue
+        if k + 1 >= len(recs):
+            continue
+        a, b = recs[k], recs[k + 1]
+        if b["t"] - a["t"] >= MAX_INTERP_GAP_H:
+            print(f"    {mid}: no output at {h:+d}h: neighbours {a['t']:+.2f}h and "
+                  f"{b['t']:+.2f}h are {b['t'] - a['t']:.2f}h apart", file=sys.stderr)
+            continue
+        w = (h - a["t"]) / (b["t"] - a["t"])
+        r = dict(t=float(h), kind=b["kind"], vu=a["vu"] & b["vu"], vv=a["vv"] & b["vv"],
+                 u=(1 - w) * a["u"] + w * b["u"], v=(1 - w) * a["v"] + w * b["v"],
+                 z=None, zok=None)
+        if a["z"] is not None and b["z"] is not None:
+            r["z"] = (1 - w) * a["z"] + w * b["z"]
+            r["zok"] = a["zok"] & b["zok"]
+        out.append((h, r))
+    return out
+
+
 def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlevel=True):
     """Returns (currents path or None, water-level ok), like process_model().
 
@@ -476,6 +526,7 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
     # the steps whose currents were written.
     wl, wl_valid, wl_hours = [], [], []
     wl_thin = 0
+    recs, dry_removed = [], []
 
     for kind in ("nowcast", "forecast"):
         url = _dods_url_curvilinear(mid, upper, ch, d, kind)
@@ -535,18 +586,18 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
         wet_tree = cKDTree(wet_points)
         nn_dist, _ = wet_tree.query(wet_points, k=2)
         native_spacing_est = float(np.median(nn_dist[:, 1]))
-        out_dist, _ = wet_tree.query(np.column_stack([lon_g.ravel(), lat_g.ravel()]))
+        out_dist, out_nn = wet_tree.query(np.column_stack([lon_g.ravel(), lat_g.ravel()]))
         land_bridge = (out_dist > native_spacing_est * 2.5).reshape(lon_g.shape)
 
         for i in range(len(times)):
             t_py = times[i].astype("datetime64[s]").item()
-            step = round((t_py - cycle_ref).total_seconds() / 3600)
+            t_h = (t_py - cycle_ref).total_seconds() / 3600
 
             u = u_all[i]
             v = v_all[i]
             valid = wet & np.isfinite(u) & np.isfinite(v)
             if valid.sum() < 3:
-                print(f"    SKIP {kind} {step:+d}h: fewer than 3 valid points", file=sys.stderr)
+                print(f"    SKIP {kind} {t_h:+.2f}h: fewer than 3 valid points", file=sys.stderr)
                 continue
 
             points = np.column_stack([lon2d[valid], lat2d[valid]])
@@ -554,14 +605,13 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
                 u_reg = griddata(points, u[valid], (lon_g, lat_g), method="linear")
                 v_reg = griddata(points, v[valid], (lon_g, lat_g), method="linear")
             except Exception as e:
-                print(f"    SKIP {kind} {step:+d}h: regrid failed — {e}", file=sys.stderr)
+                print(f"    SKIP {kind} {t_h:+.2f}h: regrid failed — {e}", file=sys.stderr)
                 continue
 
-            au.append(u_reg)
-            av.append(v_reg)
-            avu.append(np.isfinite(u_reg) & ~land_bridge)
-            avv.append(np.isfinite(v_reg) & ~land_bridge)
-            ah.append(step)
+            rec = dict(t=t_h, kind=kind, u=u_reg, v=v_reg,
+                       vu=np.isfinite(u_reg) & ~land_bridge,
+                       vv=np.isfinite(v_reg) & ~land_bridge, z=None, zok=None)
+            recs.append(rec)
 
             if zeta_all is not None:
                 z = zeta_all[i]
@@ -573,21 +623,55 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
                     wl_points &= (z + depth) > WL_MIN_DEPTH_M
                 z_reg = None
                 if wl_points.sum() < 3:
-                    print(f"    {kind} {step:+d}h: fewer than 3 valid zeta points", file=sys.stderr)
+                    print(f"    {kind} {t_h:+.2f}h: fewer than 3 valid zeta points", file=sys.stderr)
                 else:
                     try:
                         z_reg = griddata(np.column_stack([lon2d[wl_points], lat2d[wl_points]]),
                                          z[wl_points], (lon_g, lat_g), method="linear")
                     except Exception as e:
-                        print(f"    {kind} {step:+d}h: zeta regrid failed — {e}", file=sys.stderr)
+                        print(f"    {kind} {t_h:+.2f}h: zeta regrid failed — {e}", file=sys.stderr)
                 if z_reg is not None:
                     z_ok = np.isfinite(z_reg) & ~land_bridge
-                    if wl_hour_usable(m, z_ok, avu[-1] & avv[-1]):
-                        wl.append(z_reg.astype(np.float32))
-                        wl_valid.append(z_ok)
-                        wl_hours.append(step)
-                    else:
-                        wl_thin += 1
+                    if depth is not None:
+                        # The depth rule above only thins the griddata input; linear
+                        # interpolation fills a dry patch inside the wet hull. An
+                        # output point therefore keeps water level only if its nearest
+                        # native wet point is itself wet at this step.
+                        zd = (z + depth)[wet]
+                        native_ok = np.isfinite(zd) & (zd > WL_MIN_DEPTH_M)
+                        dry_ok = native_ok[out_nn].reshape(lon_g.shape)
+                        n_dry = int((z_ok & ~dry_ok).sum())
+                        if n_dry:
+                            dry_removed.append(n_dry)
+                        z_ok &= dry_ok
+                    rec["z"], rec["zok"] = z_reg, z_ok
+
+    recs = _merge_nowcast_forecast(recs)
+    if recs and all(abs(r["t"] - round(r["t"])) <= ON_HOUR_TOL_H for r in recs):
+        # On the hour (NYOFS, up to a few seconds of float jitter): label each
+        # step with its rounded hour.
+        steps = [(round(r["t"]), r) for r in recs]
+    else:
+        steps = _interp_whole_hours(recs, mid)
+    hrs = [h for h, _ in steps]
+    if any(b <= a for a, b in zip(hrs, hrs[1:])):
+        raise ValueError(f"{mid}: output hours not strictly increasing: {hrs}")
+    for step, r in steps:
+        au.append(r["u"])
+        av.append(r["v"])
+        avu.append(r["vu"])
+        avv.append(r["vv"])
+        ah.append(step)
+        if r["z"] is not None:
+            if wl_hour_usable(m, r["zok"], r["vu"] & r["vv"]):
+                wl.append(r["z"].astype(np.float32))
+                wl_valid.append(r["zok"])
+                wl_hours.append(step)
+            else:
+                wl_thin += 1
+    if dry_removed:
+        print(f"  {mid}: dry-hole rule removed up to {max(dry_removed)} water-level output "
+              f"point(s) per step ({len(dry_removed)} step(s) affected)", file=sys.stderr)
 
     if not au:
         return None, True
