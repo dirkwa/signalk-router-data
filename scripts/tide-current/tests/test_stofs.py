@@ -87,14 +87,18 @@ def test_select_hours_takes_whole_hours_from_the_run_on():
     assert stofs.select_hours(gappy, 2, 4) == [(0, 0), (1, 1), (2, 2)]
 
 
-def _square_mesh(n=12, lon0=165.0, lat0=-22.0, step=0.1):
+def _square_mesh(n=12, lon0=165.0, lat0=-22.0, step=0.1, gap_every=None):
     """n x n nodes, two triangles per square; node k sits at global index
-    1000 + k so the ranges do not start at 0."""
+    1000 + k so the ranges do not start at 0, and with gap_every the
+    numbering jumps by 100 after every that many nodes."""
     lon, lat = np.meshgrid(lon0 + step * np.arange(n), lat0 + step * np.arange(n))
     k = np.arange(n * n).reshape(n, n)
     a, b, c, d = k[:-1, :-1].ravel(), k[:-1, 1:].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel()
     tris = np.concatenate([np.column_stack([a, b, c]), np.column_stack([b, d, c])])
-    return {"node_count": 5000, "nodes": 1000 + k.ravel(), "lon": lon.ravel(), "lat": lat.ravel(),
+    nodes = 1000 + k.ravel()
+    if gap_every:
+        nodes = nodes + 100 * (k.ravel() // gap_every)
+    return {"node_count": 5000, "nodes": nodes, "lon": lon.ravel(), "lat": lat.ravel(),
             "tris": tris}
 
 
@@ -111,8 +115,30 @@ def test_interpolator_is_exact_for_a_linear_field_and_stops_off_the_mesh():
     assert st["interp"] == 9
 
 
-def test_process_region_writes_currents_and_msl_water_level(tmp_path, monkeypatch):
-    mesh = _square_mesh()
+ZETA_CHUNK = 4
+
+
+def _zeta_pieces(total):
+    """Stand-in for zeta_jobs: zeta stored one hour after another, each hour
+    split into chunks of ZETA_CHUNK nodes."""
+    def jobs(url, cwl_, t, ranges):
+        per_range = []
+        for f, n in ranges:
+            pieces, i = [], f
+            while i < f + n:
+                m = min(f + n, (i // ZETA_CHUNK + 1) * ZETA_CHUNK) - i
+                pieces.append((url, (t * total + i) * 4, m * 4))
+                i += m
+            per_range.append(pieces)
+        return per_range
+    return jobs
+
+
+@pytest.mark.parametrize("gap_every", [None, 7])
+def test_process_region_writes_currents_and_msl_water_level(tmp_path, monkeypatch, gap_every):
+    # gap_every=7: many node ranges, each crossing zeta chunk borders
+    monkeypatch.setattr(stofs, "MERGE_GAP_NODES", 50)
+    mesh = _square_mesh(gap_every=gap_every)
     total = mesh["node_count"]
     hours = list(range(8))
     rng = np.arange(mesh["nodes"].size)
@@ -126,15 +152,18 @@ def test_process_region_writes_currents_and_msl_water_level(tmp_path, monkeypatc
         z[h][mesh["nodes"]] = tide + 0.0001 * rng
     # one dry node inside the mesh: the currents there read 0, the water level is missing
     for h in hours:
-        u[h][1008] = v[h][1008] = z[h][1008] = stofs.DRY
+        dry = mesh["nodes"][8]
+        u[h][dry] = v[h][dry] = z[h][dry] = stofs.DRY
     vel = b"".join(u[h].astype(">f8").tobytes() + v[h].astype(">f8").tobytes() for h in hours)
     cwl = b"".join(z[h].tobytes() for h in hours)
     files = {"vel": vel, "cwl": cwl}
     hdr = {"vars": {"u-vel": {"begin": 0}, "v-vel": {"begin": total * 8}}, "recsize": 2 * total * 8}
 
     monkeypatch.setattr(stofs, "load_mesh", lambda *a, **k: mesh)
-    monkeypatch.setattr(stofs, "zeta_jobs", lambda url, cwl_, t, ranges: [
-        (url, (t * total + f) * 4, n * 4) for f, n in ranges])
+    monkeypatch.setattr(stofs, "zeta_jobs", _zeta_pieces(total))
+    gathered = []
+    real_gather = stofs.gather
+    monkeypatch.setattr(stofs, "gather", lambda *a: gathered.append(real_gather(*a).copy()) or real_gather(*a))
     monkeypatch.setattr(stofs, "fetch_all", lambda jobs: [
         files[url][s:s + n] for url, s, n in jobs])
 
@@ -142,9 +171,12 @@ def test_process_region_writes_currents_and_msl_water_level(tmp_path, monkeypatc
              bounds={"min_lat": -21.95, "max_lat": -20.95, "min_lon": 165.05, "max_lon": 166.05},
              target_res_deg=0.1)
     run = datetime(2026, 12, 15, 6, tzinfo=timezone.utc)
-    out = stofs.process_region("stofs_test", r, run, {"vel": "vel", "cwl": "cwl"}, hdr, None,
+    out, wl_ok = stofs.process_region("stofs_test", r, run, {"vel": "vel", "cwl": "cwl"}, hdr, None,
                                [(h, h) for h in hours], str(tmp_path), None)
 
+    assert wl_ok
+    if gap_every:
+        assert len(stofs.node_ranges(mesh["nodes"])) > 10
     assert os.path.basename(out) == "stofs_test_currents.grb2"
     cur = _decode(out)
     assert {m["key"] for m in cur} == {(10, 1, 2), (10, 1, 3)}
@@ -157,6 +189,10 @@ def test_process_region_writes_currents_and_msl_water_level(tmp_path, monkeypatc
     assert 1 <= (~wl[0]["ok"]).sum() <= 4
     expect = 0.8 * np.sin(2 * np.pi * 3 / 12.42)
     assert abs(float(np.median(wl[3]["vals"][wl[3]["ok"]])) - expect) < 0.05
+    # every node read its own value: u, v and zeta of each hour, in that order
+    for h in hours:
+        for got, want in zip(gathered[3 * h:3 * h + 3], (u, v, z)):
+            assert np.array_equal(got, want[h][mesh["nodes"]])
     assert not any(p.name.endswith(".grb2") and "_wl_" in p.name and "msl" not in p.name
                    for p in tmp_path.iterdir())
 
@@ -168,12 +204,13 @@ def test_process_region_without_water_level(tmp_path, monkeypatch):
     hdr = {"vars": {"u-vel": {"begin": 0}, "v-vel": {"begin": total * 8}}, "recsize": 2 * total * 8}
     monkeypatch.setattr(stofs, "load_mesh", lambda *a, **k: mesh)
     monkeypatch.setattr(stofs, "zeta_jobs", lambda url, c, t, ranges: [
-        (url, f * 4, n * 4) for f, n in ranges])
+        [(url, f * 4, n * 4)] for f, n in ranges])
     monkeypatch.setattr(stofs, "fetch_all", lambda jobs: [buf[u][s:s + n] for u, s, n in jobs])
     r = dict(stofs.REGIONS["stofs_new_caledonia"],
              bounds={"min_lat": -21.95, "max_lat": -21.55, "min_lon": 165.05, "max_lon": 165.45},
              target_res_deg=0.1)
     run = datetime(2026, 12, 15, 0, tzinfo=timezone.utc)
-    stofs.process_region("stofs_test", r, run, {"vel": "vel", "cwl": "cwl"}, hdr, None, [(0, 0)],
-                         str(tmp_path), None, waterlevel=False)
+    _, wl_ok = stofs.process_region("stofs_test", r, run, {"vel": "vel", "cwl": "cwl"}, hdr, None,
+                                    [(0, 0)], str(tmp_path), None, waterlevel=False)
+    assert wl_ok
     assert sorted(p.name for p in tmp_path.iterdir()) == ["stofs_test_currents.grb2"]

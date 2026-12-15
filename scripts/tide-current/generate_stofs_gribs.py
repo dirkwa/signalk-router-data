@@ -364,18 +364,19 @@ def open_cwl(url: str, run: datetime) -> dict:
 
 
 def zeta_jobs(url: str, cwl: dict, t: int, ranges: list) -> list:
-    """Range requests for zeta at time index t over `ranges`, split at
-    chunk borders."""
-    jobs, C = [], cwl["chunk"]
+    """Range requests for zeta at time index t over `ranges`: one list of
+    requests per range, split at chunk borders."""
+    per_range, C = [], cwl["chunk"]
     for first, count in ranges:
-        i = first
+        jobs, i = [], first
         while i < first + count:
             c0 = i // C * C
             n = min(first + count, c0 + C) - i
             info = cwl["zeta"].id.get_chunk_info_by_coord((t, c0))
             jobs.append((url, info.byte_offset + (i - c0) * 4, n * 4))
             i += n
-    return jobs
+        per_range.append(jobs)
+    return per_range
 
 
 # ---------------------------------------------------------------------------
@@ -415,12 +416,18 @@ def process_region(rid, r, run, urls, hdr, cwl, slots, out_dir, cache_dir, water
         for name in ("u-vel", "v-vel"):
             rec = v[name]["begin"] + ti * hdr["recsize"]
             jobs += [(urls["vel"], rec + f * 8, n * 8) for f, n in ranges]
-        jobs += zeta_jobs(urls["cwl"], cwl, ti, ranges)
+        z_pieces = zeta_jobs(urls["cwl"], cwl, ti, ranges)
+        for pieces in z_pieces:
+            jobs += pieces
         data = fetch_all(jobs)
         k = len(ranges)
         u = gather([np.frombuffer(b, ">f8") for b in data[:k]], ranges, nodes)
         vv = gather([np.frombuffer(b, ">f8") for b in data[k:2 * k]], ranges, nodes)
-        z = gather([np.frombuffer(b, "<f4") for b in data[2 * k:]], ranges, nodes).astype(np.float64)
+        z_ranges, pos = [], 2 * k
+        for pieces in z_pieces:
+            z_ranges.append(b"".join(data[pos:pos + len(pieces)]))
+            pos += len(pieces)
+        z = gather([np.frombuffer(b, "<f4") for b in z_ranges], ranges, nodes).astype(np.float64)
         dry = z <= DRY + 1
         for comp in (u, vv):
             bad = (comp <= DRY + 1) | ~np.isfinite(comp)
@@ -441,12 +448,12 @@ def process_region(rid, r, run, urls, hdr, cwl, slots, out_dir, cache_dir, water
         lat0, lon0, res, res, ni, nj, au, av, [valid] * len(au), [valid] * len(av), hours,
         bd, bt, out, bits_per_value=r.get("bits_per_value"),
     )
-    if waterlevel:
-        arr = {"lat0": lat0, "lon0": lon0, "inc_lat": res, "inc_lon": res, "ni": ni, "nj": nj,
-               "bd": bd, "bt": bt, "hours": hours, "valid": [valid] * len(au),
-               "wl": al, "wl_valid": avl}
-        try_write_waterlevel(rid, r, arr, out_dir)
-    return out
+    if not waterlevel:
+        return out, True
+    arr = {"lat0": lat0, "lon0": lon0, "inc_lat": res, "inc_lon": res, "ni": ni, "nj": nj,
+           "bd": bd, "bt": bt, "hours": hours, "valid": [valid] * len(au),
+           "wl": al, "wl_valid": avl}
+    return out, try_write_waterlevel(rid, r, arr, out_dir)
 
 
 def main():
@@ -489,7 +496,7 @@ def main():
     print(f"Run: {run:%Y-%m-%d %HZ}", file=sys.stderr)
 
     fh = args.forecast_hours
-    generated, failed = 0, []
+    generated, failed, wl_failed = 0, [], []
     for rid in selected:
         r = REGIONS[rid]
         print(f"\n=== {rid} ({r['name']}) ===", file=sys.stderr)
@@ -498,7 +505,7 @@ def main():
         try:
             t0 = time.monotonic()
             slots = select_hours(cwl["leads"], min_h, max_h)
-            path = process_region(rid, r, run, urls, hdr, cwl, slots, args.output_dir, args.mesh_cache,
+            path, wl_ok = process_region(rid, r, run, urls, hdr, cwl, slots, args.output_dir, args.mesh_cache,
                                   waterlevel=not args.no_waterlevel)
         except Exception as e:
             print(f"  {rid}: ERROR — {type(e).__name__}: {e!r}", file=sys.stderr)
@@ -508,12 +515,21 @@ def main():
         print(f"  {os.path.basename(path)}: {os.path.getsize(path)} bytes, "
               f"{time.monotonic() - t0:.0f} s", file=sys.stderr)
         generated += 1
+        if not wl_ok:
+            wl_failed.append(rid)
 
+    # Same exit-code contract as the other generators: 1 = nothing produced,
+    # 2 = some regions failed, or lost their water-level file (the workflow
+    # still uploads the others).
     if generated == 0:
         print("\nNo GRIB2 files generated — failing.", file=sys.stderr)
         sys.exit(1)
     if failed:
         print(f"\n{len(failed)} region(s) failed: {', '.join(failed)} — failing.", file=sys.stderr)
+    if wl_failed:
+        print(f"\nWater level failed for {len(wl_failed)} region(s): "
+              f"{', '.join(wl_failed)} — failing.", file=sys.stderr)
+    if failed or wl_failed:
         sys.exit(2)
 
 
