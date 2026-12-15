@@ -96,7 +96,7 @@ def _hour_of(url):
     return int(url.split(".regulargrid.f")[1][:3])
 
 
-def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), dry_zeta=None,
+def _regular_ds(h, *, zeta="tide", desc_lat=False, desc_lon=False, amp=0.5, nan_zeta_hours=(), dry_zeta=None,
                  shallow=False, no_h=False):
     lat1 = 37.0 + SPACING * np.arange(NY)
     lon1 = -122.0 + SPACING * np.arange(NX)
@@ -120,7 +120,8 @@ def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), d
         for jj, ii in ((8, 8), (8, 9), (9, 8), (9, 9), (2, 2)):
             u[jj, ii] = v[jj, ii] = np.nan
             z[jj, ii] = dry_zeta
-    bathy = np.full((NY, NX), 10.0)
+    # varies by row and column, so a wrongly flipped copy gives other values
+    bathy = 10.0 + 0.5 * np.arange(NY)[:, None] + 0.1 * np.arange(NX)[None, :]
     if shallow:
         # Finite u/v on cells that are dry in ROMS: zeta = bed level + 5 cm.
         # Rows/cols 10-11 are a whole 2x2 block, (2, 2) one cell of a block
@@ -142,6 +143,8 @@ def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), d
     ds = xr.Dataset(data)
     if desc_lat:
         ds = ds.isel(ny=slice(None, None, -1))
+    if desc_lon:
+        ds = ds.isel(nx=slice(None, None, -1))
     return ds
 
 
@@ -279,6 +282,24 @@ def test_regular_dry_cells_with_finite_currents_are_not_water(tmp_path, fake_reg
         expect = base[[2, 3, 3], [3, 2, 3]].mean()  # the wet cells of the mixed block
         assert m["ok"][1, 1] and abs(m["vals"][1, 1] - expect) < 0.01
         assert m["vals"][m["ok"]].min() > -1.0
+
+
+@pytest.mark.parametrize("flip", [{"desc_lat": True}, {"desc_lon": True},
+                                  {"desc_lat": True, "desc_lon": True}])
+def test_regular_flipped_grid_with_dry_cells_matches_ascending(tmp_path, fake_regular, monkeypatch, flip):
+    # The bathymetry must be flipped like the mask and zeta: with a wrongly
+    # flipped h the dry cells would be found in the wrong places.
+    monkeypatch.setattr(ofs, "_native_spacing", lambda lat, lon, mid: SPACING)
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    fake_regular["kw"] = {"shallow": True}
+    _run_regular(a)
+    fake_regular["kw"] = {"shallow": True, **flip}
+    _, wl_ok = _run_regular(b)
+    assert wl_ok
+    assert (a / "t_wl_native.grb2").read_bytes() == (b / "t_wl_native.grb2").read_bytes()
+    assert (a / "t_currents.grb2").read_bytes() == (b / "t_currents.grb2").read_bytes()
 
 
 def test_regular_without_h_falls_back_to_finite_currents(tmp_path, fake_regular, capsys):
@@ -878,7 +899,9 @@ def test_ciops_stops_fetching_ssh_once_waterlevel_is_given_up(tmp_path, datamart
     # has given up water level (it sets the domain's event): hours 1-3 can fetch
     # SSH, no later hour may.
     monkeypatch.setattr(ciops, "DOWNLOAD_WORKERS", 1)
-    monkeypatch.setattr(ciops, "threading", types.SimpleNamespace(Event=lambda: gate))
+    # Only Event is replaced; everything else of threading is forwarded.
+    monkeypatch.setattr(ciops, "threading", types.SimpleNamespace(
+        **{**vars(threading), "Event": lambda: gate}))
     path, wl_ok = _run_ciops(tmp_path, hours=list(range(1, 21)))["t"]
     assert path and not wl_ok
     ssh_hours = sorted(_hour_from_url(u) for u in datamart.urls if "SeaSfcHeight" in u)

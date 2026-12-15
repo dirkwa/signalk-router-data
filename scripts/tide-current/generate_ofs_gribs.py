@@ -94,11 +94,15 @@ _thredds_ok = True
 # target_res_deg — every current model sets it explicitly (see nos_ofs.py).
 DEFAULT_RES_DEG = 0.05
 # Water level is only taken where the water is deeper than this (zeta + bathymetry,
-# m): about ROMS' Dcrit (the wet/dry threshold). A dry ROMS cell keeps zeta at
-# the bed level, and the regulargrid interpolation can still give it finite
-# near-zero u/v, so "finite currents" does not mean wet (live CIOFS: ~1400 such
-# native cells, some pooled blocks made only of them).
-WL_MIN_DEPTH_M = 0.1
+# m). A dry ROMS cell keeps zeta at the bed level, and the regulargrid
+# interpolation can still give it finite near-zero u/v, so "finite currents"
+# does not mean wet (live CIOFS: ~1400 such native cells, some pooled blocks
+# made only of them). The threshold is above ROMS' Dcrit (0.1 m) because the
+# interpolation noise in zeta + h exceeds 0.1 m: live CIOFS f003 had a dry
+# intertidal cell (h -2.95, zeta 3.10, zeta + h 0.16) pass at 0.1 m and give a
+# single-cell block ~1.5 m above its neighbours; at 0.3 m that block goes and
+# only 3 more of ~4554 blocks are lost. Less water is the safe direction.
+WL_MIN_DEPTH_M = 0.3
 
 
 def _regulargrid_name(model_id: str, cycle: str, d: date, hour: int) -> str:
@@ -183,8 +187,11 @@ def _extract_zeta(ds: xr.Dataset) -> np.ndarray:
 
 def _extract_depth(ds: xr.Dataset, shape, what: str, name: str, mid: str):
     """Bathymetry (m, positive down) on the model grid, or None when the
-    variable is absent, unreadable or of another shape (printed once; water
-    level then falls back to "finite currents" as its only wet test)."""
+    variable is absent, unreadable or of another shape (printed once per
+    call: once per model for the regulargrid models, once per file for the
+    curvilinear ones; water level then falls back to "finite currents" as its
+    only wet test). A transient error reading it therefore disables the
+    dry-cell check for that model's run, not just for one hour."""
     try:
         depth = ds[name].values.astype(np.float64)
         if depth.shape != tuple(shape):
