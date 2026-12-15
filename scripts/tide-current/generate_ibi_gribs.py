@@ -94,11 +94,8 @@ def download(rid, r, out_dir, forecast_hours, waterlevel=True):
     end = now + timedelta(hours=forecast_hours)
 
     nc_path = os.path.join(out_dir, f"_{rid}_raw.nc")
-    retry(
-        copernicusmarine.subset,
-        label=rid,
+    request = dict(
         dataset_id=DATASET_ID,
-        variables=["uo", "vo", "zos"] if waterlevel else ["uo", "vo"],
         minimum_longitude=b["min_lon"],
         maximum_longitude=b["max_lon"],
         minimum_latitude=b["min_lat"],
@@ -110,6 +107,16 @@ def download(rid, r, out_dir, forecast_hours, waterlevel=True):
         overwrite=True,
         disable_progress_bar=True,
     )
+    if waterlevel:
+        try:
+            retry(copernicusmarine.subset, label=rid, variables=["uo", "vo", "zos"], **request)
+            return nc_path
+        except Exception as e:
+            # zos is optional: the currents must not depend on it. The file
+            # then has no zos, so water level fails for the region (exit 2).
+            print(f"  {rid}: uo,vo,zos request failed ({type(e).__name__}: {e}); "
+                  f"retrying with uo,vo only, no water level for this region", file=sys.stderr)
+    retry(copernicusmarine.subset, label=rid, variables=["uo", "vo"], **request)
     return nc_path
 
 

@@ -128,3 +128,34 @@ def test_unreadable_zos_keeps_currents():
     arr = gen.arrays_from_dataset(ds, "t")
     assert arr["wl"] is None and arr["wl_valid"] is None
     assert len(arr["u"]) == NT and len(arr["hours"]) == NT
+
+
+def test_zos_request_failure_falls_back_to_currents(monkeypatch, tmp_path):
+    """If the uo,vo,zos request fails, the region retries with uo,vo only:
+    currents are written, water level fails (exit 2)."""
+    import sys
+    import types
+
+    import grib2_writer
+
+    calls = []
+
+    def subset(variables, output_filename, output_directory, **_):
+        calls.append(list(variables))
+        if "zos" in variables:
+            raise RuntimeError("variable zos not available")
+        ds, _, _ = _dataset(with_zos=False, nt=8)
+        ds.to_netcdf(f"{output_directory}/{output_filename}")
+
+    monkeypatch.setitem(sys.modules, "copernicusmarine", types.SimpleNamespace(subset=subset))
+    monkeypatch.setattr(grib2_writer.time, "sleep", lambda s: None)
+    region = {"name": "t", "forecast_hours": 8, "vertical_datum": "model_native",
+              "bounds": {"min_lat": 43.0, "max_lat": 43.3, "min_lon": -9.0, "max_lon": -8.6}}
+    monkeypatch.setattr(gen, "REGIONS", {"t": region})
+    monkeypatch.setattr("sys.argv", ["g", "--output-dir", str(tmp_path)])
+    with pytest.raises(SystemExit) as e:
+        gen.main()
+    assert e.value.code == 2
+    assert calls[-1] == ["uo", "vo"] and all("zos" in c for c in calls[:-1])
+    assert (tmp_path / "t_currents.grb2").exists()
+    assert not (tmp_path / "t_wl_native.grb2").exists()
