@@ -1,0 +1,146 @@
+# Copyright (C) 2026 Marcel Verpaalen
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Licensed under the GNU General Public License v3.0 or later.
+"""Tests for waterlevel.py: file naming, grid comparison, the pre-write
+checks and the wet-aware regridding."""
+
+import numpy as np
+import pytest
+from scipy.sparse import csr_matrix
+
+import waterlevel as wl
+
+NJ, NI = 4, 5
+
+
+def test_wl_filename():
+    assert wl.wl_filename("ibi_biscay", "model_native") == "ibi_biscay_wl_native.grb2"
+    assert wl.wl_filename("x", "chs_cd") == "x_wl_cd.grb2"
+    with pytest.raises(ValueError, match="unknown vertical datum"):
+        wl.wl_filename("x", "bogus")
+
+
+def test_assert_same_grid():
+    g = wl.GridDef(51.0, 3.0, 0.1, 0.2, NI, NJ)
+    wl.assert_same_grid(g, wl.GridDef(51.0 + 1e-12, 3.0, 0.1, 0.2, NI, NJ))
+    with pytest.raises(ValueError, match="size"):
+        wl.assert_same_grid(g, wl.GridDef(51.0, 3.0, 0.1, 0.2, NI + 1, NJ))
+    with pytest.raises(ValueError, match="lon0"):
+        wl.assert_same_grid(g, wl.GridDef(51.0, 3.1, 0.1, 0.2, NI, NJ))
+
+
+def _good(n=8):
+    """A tide of +-1 m on a grid whose currents mask equals the water-level mask."""
+    hours = list(range(n))
+    valid = np.ones((NJ, NI), dtype=bool)
+    valid[0, 0] = False
+    fields = [np.full((NJ, NI), np.sin(h)) for h in hours]
+    return fields, [valid.copy() for _ in hours], hours, [valid.copy() for _ in hours]
+
+
+def _check(fields, valids, hours, cvalid, chours=None, cfg=None):
+    return wl.check_waterlevel(fields, valids, hours, currents_valid=cvalid,
+                               currents_hours=hours if chours is None else chours, cfg=cfg or {})
+
+
+def test_check_passes():
+    f, v, h, cv = _good()
+    assert _check(f, v, h, cv) == []
+
+
+def test_check_non_finite():
+    f, v, h, cv = _good()
+    f[2][1, 1] = np.nan
+    assert any("non-finite" in p for p in _check(f, v, h, cv))
+
+
+def test_check_range():
+    f, v, h, cv = _good()
+    f[2][1, 1] = 20.0
+    assert any("exceeds" in p for p in _check(f, v, h, cv))
+    assert _check(f, v, h, cv, cfg={"max_abs_wl_m": 25.0}) == []
+
+
+def test_check_outside_currents_mask():
+    f, v, h, cv = _good()
+    cv[3] = cv[3].copy()
+    cv[3][1, 1] = False
+    assert any("outside the currents mask" in p for p in _check(f, v, h, cv))
+
+
+def test_check_wet_fraction():
+    f, v, h, cv = _good()
+    v[4] = v[4].copy()
+    v[4][:2] = False  # half the cells dry at one step
+    assert any("have a water level" in p for p in _check(f, v, h, cv))
+    assert _check(f, v, h, cv, cfg={"min_wet_fraction": 0.3}) == []
+
+
+def test_check_no_tide():
+    f, v, h, cv = _good()
+    f = [np.zeros((NJ, NI)) for _ in h]
+    assert any("no tidal signal" in p for p in _check(f, v, h, cv))
+    # Too few steps for the tidal check.
+    assert _check(f[:5], v[:5], h[:5], cv[:5]) == []
+
+
+def test_check_no_always_valid_cell():
+    f, v, h, cv = _good()
+    v = [np.full((NJ, NI), bool(i % 2)) for i in range(len(h))]  # every cell dry at some step
+    cv = [np.ones((NJ, NI), dtype=bool) for _ in h]
+    assert any("every step" in p for p in _check(f, v, h, cv, cfg={"min_wet_fraction": 0.0}))
+
+
+def test_check_hours():
+    f, v, h, cv = _good()
+    assert any("strictly increasing" in p for p in _check(f, v, [0, 1, 1, 3, 4, 5, 6, 7], cv,
+                                                          chours=[0, 1, 1, 3, 4, 5, 6, 7]))
+    assert any("without currents" in p for p in _check(f, v, h, cv, chours=h[:-1]))
+    assert _check([], [], [], [], chours=[]) == ["no water-level steps"]
+
+
+def _mat():
+    # 3 targets from 3 sources: t0 = (s0 + s1) / 2, t1 = s2 alone (nearest
+    # fallback, weight 1), t2 = 0.4 s0 + 0.6 s1 + explicit zero weight on s2.
+    return csr_matrix(np.array([[0.5, 0.5, 0.0],
+                                [0.0, 0.0, 1.0],
+                                [0.4, 0.6, 0.0]]))
+
+
+def test_regrid_all_wet_equals_matmul():
+    mat, vals = _mat(), np.array([1.0, 2.0, 3.0])
+    out, ok = wl.regrid_wet(mat, np.ones(3, bool), vals, np.ones(3, bool))
+    assert ok.all()
+    np.testing.assert_allclose(out, mat @ vals)
+
+
+def test_regrid_one_wet_low_weight_is_missing():
+    mat, vals = _mat(), np.array([1.0, 2.0, 3.0])
+    wet = np.array([True, False, True])
+    out, ok = wl.regrid_wet(mat, np.ones(3, bool), vals, wet)
+    assert ok.tolist() == [True, True, False]  # t0 has weight 0.5, t2 only 0.4
+    assert out[0] == pytest.approx(1.0)  # mean of the wet contributor only
+    assert np.isnan(out[2])
+
+
+def test_regrid_nan_in_dry_cell_does_not_spread():
+    mat = _mat()
+    vals = np.array([1.0, np.nan, 3.0])
+    wet = np.array([True, False, True])
+    out, ok = wl.regrid_wet(mat, np.ones(3, bool), vals, wet)
+    assert np.isfinite(out[ok]).all()
+    # t1 reaches only s2, and t2's explicit zero weight on s2 must not matter.
+    assert out[1] == 3.0
+
+
+def test_regrid_nearest_fallback_dry_is_missing():
+    out, ok = wl.regrid_wet(_mat(), np.ones(3, bool), np.array([1.0, 2.0, np.nan]),
+                            np.array([True, True, False]))
+    assert not ok[1] and np.isnan(out[1])
+
+
+def test_regrid_target_invalid_is_missing():
+    out, ok = wl.regrid_wet(_mat(), np.array([True, False, True]), np.array([1.0, 2.0, 3.0]),
+                            np.ones(3, bool))
+    assert ok.tolist() == [True, False, True]
+    assert np.isnan(out[1])
