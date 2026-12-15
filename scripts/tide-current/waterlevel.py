@@ -49,40 +49,55 @@ def wl_filename(rid: str, vertical_datum: str) -> str:
     return f"{rid}_wl_{tag}.grb2"
 
 
-def mask_ponded(eta2d, valid2d, block=16, quantile=20, max_above_m=0.3, min_block_cells=20):
-    """Return a copy of `valid2d` with stagnant "pond" cells removed.
+def mask_ponded(eta3d, valid3d, block=16, quantile=20, max_above_m=0.3, min_block_cells=20,
+                min_tidal_range_m=0.3):
+    """Remove stagnant "pond" cells from a (time, row, col) water-level stack.
+    Returns (valid3d_out, tiles_dropped).
 
     Some models (DCSM) do not mask dry cells in the water level: a dry flat
     keeps a stagnant level that sits above the real water around it (live
     check: 203 cells flat at ~1.29 m for 13 h while the regional median ran
-    -0.62..+0.93 m), and the cell is only masked once it is already 1-2 m
-    above the tide. Regridded as-is, such ponds bleed into their wet
-    neighbours.
+    -0.62..+0.93 m), and is only masked once it is 1-2 m above the tide.
+    Regridded as-is, such ponds bleed into their wet neighbours.
 
-    The source array is tiled into block x block tiles. In each tile with at
-    least min_block_cells valid cells, ref = the `quantile`-th percentile of
-    the valid values (a low quantile: roughly the local water level), and a
-    cell stays valid only if eta <= ref + max_above_m. Cells in tiles with
-    fewer valid cells (mostly land) become invalid, the safe side.
+    The reference must not contain the ponds themselves (in a tile that is
+    mostly ponds a low quantile of all cells is a pond level), so it is taken
+    from TIDAL cells only: valid at every step, with a temporal range over
+    the whole run above min_tidal_range_m. The stack is tiled into block x
+    block tiles; a tile with fewer than min_block_cells tidal cells is
+    dropped (all its cells invalid at every step, the safe side; counted in
+    tiles_dropped when it had any valid cell). In the other tiles, per step,
+    a cell stays valid only if eta <= the `quantile`-th percentile of the
+    tidal cells' eta at that step + max_above_m.
 
-    A dry cell can only sit above the surrounding water, so masking too much
-    only loses data and never adds a wrong value: whatever survives is at
-    most max_above_m above its tile's low-quantile water level. On the live
-    file this removed 85% of the stuck cells and 4% of the truly tidal ones.
-    Non-finite values are never valid and never enter a percentile."""
-    eta2d = np.asarray(eta2d, dtype=float)
-    ok = np.asarray(valid2d, dtype=bool) & np.isfinite(eta2d)
+    Masking too much only loses data. The real bound on what survives: a
+    value is at most max_above_m above the tile's `quantile`-th percentile
+    level of the cells that tide over the run, so a pond can survive only
+    while it stays within max_above_m of that level (it is not a guarantee
+    that every survivor is wet). On the live file the first, per-step
+    version of this filter removed 85% of the stuck cells and 4% of the
+    truly tidal ones. Non-finite values are never valid and never enter a
+    percentile."""
+    eta3d = np.asarray(eta3d, dtype=float)
+    ok = np.asarray(valid3d, dtype=bool) & np.isfinite(eta3d)
     out = np.zeros_like(ok)
-    nr, nc = ok.shape
+    always = ok.all(axis=0)
+    rng = np.where(ok, eta3d, -np.inf).max(axis=0) - np.where(ok, eta3d, np.inf).min(axis=0)
+    tidal = always & (rng > min_tidal_range_m)  # rng is only meaningful where always
+    dropped = 0
+    _, nr, nc = ok.shape
     for r0 in range(0, nr, block):
         for c0 in range(0, nc, block):
-            t_ok = ok[r0:r0 + block, c0:c0 + block]
-            if t_ok.sum() < min_block_cells:
+            sl = (slice(None), slice(r0, r0 + block), slice(c0, c0 + block))
+            t_tidal = tidal[sl[1:]]
+            if t_tidal.sum() < min_block_cells:
+                dropped += int(ok[sl].any())
                 continue
-            t_eta = eta2d[r0:r0 + block, c0:c0 + block]
-            ref = np.percentile(t_eta[t_ok], quantile)
-            out[r0:r0 + block, c0:c0 + block] = t_ok & (t_eta <= ref + max_above_m)
-    return out
+            for t in range(ok.shape[0]):
+                t_eta = eta3d[t][sl[1:]]
+                ref = np.percentile(t_eta[t_tidal], quantile)
+                out[t][sl[1:]] = ok[t][sl[1:]] & (t_eta <= ref + max_above_m)
+    return out, dropped
 
 
 def check_waterlevel(fields, valids, hours, *, currents_valid, currents_hours, cfg) -> list:

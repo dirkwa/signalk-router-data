@@ -20,39 +20,59 @@ def test_wl_filename():
         wl.wl_filename("x", "bogus")
 
 
-def _slope(n=32):
-    """Water on a gentle slope: 0.01 m per cell along columns."""
-    return np.tile(0.01 * np.arange(n), (n, 1))
+T = 6
+
+
+def _stack(n=32):
+    """Water on a gentle slope (0.01 m per column) with a +-0.5 m tide."""
+    tide = 0.5 * np.sin(np.arange(T))[:, None, None]
+    return tide + np.tile(0.01 * np.arange(n), (n, 1))[None], np.ones((T, n, n), dtype=bool)
 
 
 def test_mask_ponded_removes_dry_cells_above_water():
-    eta = _slope()
-    valid = np.ones(eta.shape, dtype=bool)
-    eta[5, 5] = eta[6, 5] = 1.3  # dry cells pinned above the water, unmasked and finite
-    out = wl.mask_ponded(eta, valid)
-    assert not out[5, 5] and not out[6, 5]
+    eta, valid = _stack()
+    eta[:, 5, 5] = eta[:, 6, 5] = 1.3  # dry cells pinned above the water, unmasked and finite
+    out, dropped = wl.mask_ponded(eta, valid)
+    assert not out[:, 5, 5].any() and not out[:, 6, 5].any()
     # Water on the slope stays (the slope spans 0.15 m per 16-cell tile).
-    assert out.sum() == valid.sum() - 2
+    assert out.sum() == valid.sum() - 2 * T
+    assert dropped == 0
+
+
+def test_mask_ponded_pond_dominated_tile_is_dropped():
+    # Left tile: tidal. Right tile: 240 of 256 cells are ponds pinned above the
+    # water (a q20 over all its cells would be a pond level); too few tidal
+    # cells remain, so the whole tile goes.
+    eta, valid = _stack(16)
+    eta = np.concatenate([eta, eta.copy()], axis=2)
+    valid = np.concatenate([valid, valid.copy()], axis=2)
+    pond = np.zeros((16, 16), dtype=bool)
+    pond.flat[:240] = True  # 16 tidal cells left, < min_block_cells
+    pond_idx = np.nonzero(np.concatenate([np.zeros((16, 16), bool), pond], axis=1))
+    eta[(slice(None),) + pond_idx] = 1.2
+    out, dropped = wl.mask_ponded(eta, valid)
+    assert not out[:, :, 16:].any()
+    assert out[:, :, :16].all()
+    assert dropped == 1
 
 
 def test_mask_ponded_sparse_tile_is_invalid():
-    eta = _slope()
-    valid = np.zeros(eta.shape, dtype=bool)
-    valid[:16, :16][:3, :3] = True  # 9 cells < min_block_cells: mostly land
-    valid[16:, 16:] = True
-    out = wl.mask_ponded(eta, valid)
-    assert not out[:16, :16].any()
-    assert out[16:, 16:].all()
+    eta, valid = _stack()
+    valid[:, :16, :16] = False
+    valid[:, :3, :3] = True  # 9 cells < min_block_cells: mostly land
+    out, dropped = wl.mask_ponded(eta, valid)
+    assert not out[:, :16, :16].any()
+    assert out[:, 16:, 16:].all()
+    assert dropped == 1
 
 
 def test_mask_ponded_nan_never_spreads():
-    eta = _slope()
-    valid = np.ones(eta.shape, dtype=bool)
-    eta[3, 3] = np.nan  # NaN under a still-True valid flag
-    out = wl.mask_ponded(eta, valid)
-    assert not out[3, 3]
+    eta, valid = _stack()
+    eta[2, 3, 3] = np.nan  # NaN under a still-True valid flag
+    out, _ = wl.mask_ponded(eta, valid)
+    assert not out[2, 3, 3]
+    # The cell is not valid at every step, so it only loses itself at that step.
     assert out.sum() == valid.sum() - 1
-    assert eta[valid & ~np.isnan(eta)].shape  # input untouched
 
 
 def _good(n=8):

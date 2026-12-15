@@ -62,9 +62,12 @@ to every hour.
 Water level: sep is regridded with regrid_wet (waterlevel.py) using the same
 sparse matrix as the currents, but only the source cells that pass the sep
 mask and mask_ponded at that hour contribute (weighted mean), and a target
-with too little weight is missing. So a dry flat is missing in the file (or,
-where the filter misses a pond, at most max_above_m above its surroundings),
-not a stagnant level bleeding into the neighbouring water. The result must pass check_waterlevel first;
+with too little weight is missing. So a dry flat is normally missing in the
+file, not a stagnant level bleeding into the neighbouring water. The filter
+is a bound, not a proof: a surviving value is at most max_above_m above the
+tile's 20th-percentile level of the cells that tide over the run. It needs
+at least one full tide of hourly steps (min_wl_steps, 13); with fewer, water
+level is skipped (exit 2). The result must pass check_waterlevel first;
 otherwise only that file is dropped and the run exits 2 after the currents
 are written. The values are in the model's own reference level, hence the
 `native` datum tag. The currents path does not depend on sep at all.
@@ -269,6 +272,7 @@ def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, 
                     # depend on it. Retry this chunk once without sep and give
                     # up water level for the region (it then fails -> exit 2).
                     print(f"  {rid}: get_matroos refused {fields} ({type(e).__name__}: {e}); "
+                          f"this may be transient rather than a refused field; "
                           f"retrying without sep, no water level for this region", file=sys.stderr)
                     fields, sep_ok = "velu,velv", False
                     _fetch_chunk_retrying(f"get_matroos +{start}..+{stop} h", deadline,
@@ -510,23 +514,33 @@ def write_waterlevel(rid, r, src, analysis, slots, out_dir, crop, wet, mat, vali
     rs, cs = crop
     lats, lons = axes
     nj, ni = len(lats), len(lons)
+    min_steps = r["min_wl_steps"]
+    if len(slots) < min_steps:
+        print(f"  {rid}: water level skipped: {len(slots)} steps, need at least {min_steps} "
+              f"(one full tide) to tell tidal cells from stuck dry ones", file=sys.stderr)
+        return None
     u_mask = np.ma.getmaskarray(src["velu"][slots[0][0], rs, cs])
     problems = []
-    fields, valids, hours, fracs, removed = [], [], [], [], []
+    sv_all, wet_all = [], []
     for ti, lead in slots:
         s = src["sep"][ti, rs, cs]
         smask = np.ma.getmaskarray(s)
         sv = np.ma.filled(s, np.nan).astype(np.float64)
-        wet_t = wet & ~smask & np.isfinite(sv)
-        n_before = int(wet_t.sum())
-        # sep does not mask dry cells until they stand 1-2 m above the tide:
-        # drop the stagnant ponds on the source grid, before regridding.
-        wet_t = mask_ponded(sv, wet_t, **r["ponded_filter"])
-        removed.append(n_before - int(wet_t.sum()))
         # The static velu land mask must lie inside the hourly sep mask,
         # otherwise a land cell would carry a water level.
         if (u_mask & ~smask).any():
             problems.append(f"+{lead} h: velu land mask is not a subset of the sep mask")
+        sv_all.append(sv)
+        wet_all.append(wet & ~smask & np.isfinite(sv))
+    # sep does not mask dry cells until they stand 1-2 m above the tide:
+    # drop the stagnant ponds on the source grid, before regridding. Needs
+    # the whole run, to find the cells that really tide.
+    sv_all, wet_before = np.stack(sv_all), np.stack(wet_all)
+    wet_all, tiles_dropped = mask_ponded(sv_all, wet_before, **r["ponded_filter"])
+    removed = (wet_before.sum(axis=(1, 2)) - wet_all.sum(axis=(1, 2))).tolist()
+
+    fields, valids, hours, fracs = [], [], [], []
+    for (ti, lead), sv, wet_t in zip(slots, sv_all, wet_all):
         out_v, ok = regrid_wet(mat, valid, sv[wet], wet_t[wet])
         fields.append(out_v.reshape(nj, ni))
         valids.append(ok.reshape(nj, ni))
@@ -538,8 +552,8 @@ def write_waterlevel(rid, r, src, analysis, slots, out_dir, crop, wet, mat, vali
     eta = np.concatenate([f[m] for f, m in zip(fields, valids)])
     eta_txt = f"{eta.min():.2f}..{eta.max():.2f} m" if eta.size else "no valid cells"
     print(f"  {rid}: water level: wet {100 * min(fracs):.1f}-{100 * max(fracs):.1f}% of source "
-          f"cells ({min(removed)}-{max(removed)} removed per step by the pond filter), "
-          f"eta {eta_txt}", file=sys.stderr)
+          f"cells; pond filter removed {min(removed)}-{max(removed)} cells per step "
+          f"and dropped {tiles_dropped} tile(s) without enough tidal cells; eta {eta_txt}", file=sys.stderr)
     if problems:
         print(f"  {rid}: water level failed checks, not written:", file=sys.stderr)
         for p in problems:

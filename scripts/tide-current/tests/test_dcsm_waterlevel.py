@@ -20,7 +20,9 @@ REGION = {
     "name": "t", "bounds": {"min_lat": 53.0, "max_lat": 53.09, "min_lon": 5.0, "max_lon": 5.11},
     "target_res_lat_deg": 0.005, "target_res_lon_deg": 0.005, "bits_per_value": 12,
     "vertical_datum": "model_native", "min_wet_fraction": 0.5,
-    "ponded_filter": {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cells": 20},
+    "ponded_filter": {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cells": 20,
+                     "min_tidal_range_m": 0.3},
+    "min_wl_steps": NT,
     "forecast_hours": NT - 1,
 }
 SLOTS = [(i, i) for i in range(NT)]
@@ -218,3 +220,9 @@ def test_refused_sep_field_falls_back_to_currents_only(tmp_path, monkeypatch):
                               gen.time.monotonic() + 600)
     assert calls == ["velu,velv,sep", "velu,velv"]
     assert out["sep"] is None and out["velu"].shape[0] == NT
+
+
+def test_too_few_steps_skips_waterlevel(tmp_path):
+    path, wl_ok = gen.process_region(RID, REGION, _src(), ANALYSIS, SLOTS[:NT - 1], str(tmp_path))
+    assert not wl_ok
+    assert (tmp_path / "t_currents.grb2").exists() and not (tmp_path / "t_wl_native.grb2").exists()
