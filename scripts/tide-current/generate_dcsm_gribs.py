@@ -308,7 +308,16 @@ def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, 
                 us.append(ds["velu"][:])
                 vs.append(ds["velv"][:])
                 if sep_ok:
-                    seps.append(ds["sep"][:] if "sep" in ds.variables else None)
+                    # sep is optional: an unreadable sep only drops water level
+                    # for this region, never the currents read above.
+                    try:
+                        seps.append(ds["sep"][:] if "sep" in ds.variables else None)
+                    except Exception as e:
+                        print(f"  sep unreadable in {os.path.basename(path)} "
+                              f"({type(e).__name__}: {e}); no water level for this region",
+                              file=sys.stderr)
+                        sep_ok = False
+                        seps = []
     finally:
         if not keep:
             for path in parts:
@@ -318,7 +327,8 @@ def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, 
             "analysis": (analysis - EPOCH).total_seconds() / 60.0,
             "time": np.concatenate(times),
             "velu": np.ma.concatenate(us), "velv": np.ma.concatenate(vs),
-            "sep": np.ma.concatenate(seps) if seps and all(x is not None for x in seps) else None}
+            "sep": (np.ma.concatenate(seps) if sep_ok and seps and all(x is not None for x in seps)
+                    else None)}
 
 
 # ---------------------------------------------------------------------------

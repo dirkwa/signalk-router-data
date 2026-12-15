@@ -168,7 +168,16 @@ def arrays_from_dataset(ds, rid):
         out["valid"].append(np.isfinite(u) & np.isfinite(v))
         out["hours"].append(round((times[i] - ref_time) / np.timedelta64(1, "h")))
         if has_wl:
-            z = field("zos", i)
+            # zos is optional: an unreadable zos only drops water level, never
+            # the currents (process_region writes those first).
+            try:
+                z = field("zos", i)
+            except Exception as e:
+                print(f"  {rid}: zos unreadable at step {i} ({type(e).__name__}: {e}); "
+                      f"no water level for this region", file=sys.stderr)
+                has_wl = False
+                out["wl"] = out["wl_valid"] = None
+                continue
             out["wl"].append(z)
             out["wl_valid"].append(np.isfinite(z))
     return out

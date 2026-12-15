@@ -119,3 +119,12 @@ def test_main_failed_waterlevel_keeps_currents_and_exits_2(monkeypatch, tmp_path
     assert _run(monkeypatch, tmp_path, lambda n: np.zeros(n)) == 2  # no tidal signal
     assert (tmp_path / "t_currents.grb2").exists()
     assert not (tmp_path / "t_wl_native.grb2").exists()
+
+
+def test_unreadable_zos_keeps_currents():
+    """A zos that cannot be read (here: wrong shape) only drops water level."""
+    ds, _, _ = _dataset()
+    ds["zos"] = (("time",), np.zeros(NT))
+    arr = gen.arrays_from_dataset(ds, "t")
+    assert arr["wl"] is None and arr["wl_valid"] is None
+    assert len(arr["u"]) == NT and len(arr["hours"]) == NT

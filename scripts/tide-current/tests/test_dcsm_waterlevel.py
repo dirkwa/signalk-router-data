@@ -226,3 +226,61 @@ def test_too_few_steps_skips_waterlevel(tmp_path):
     path, wl_ok = gen.process_region(RID, REGION, _src(), ANALYSIS, SLOTS[:NT - 1], str(tmp_path))
     assert not wl_ok
     assert (tmp_path / "t_currents.grb2").exists() and not (tmp_path / "t_wl_native.grb2").exists()
+
+
+def test_unreadable_sep_in_later_chunk_keeps_currents(tmp_path, monkeypatch):
+    """sep that fails to read in the second chunk drops water level only;
+    velu/velv of every chunk are still loaded."""
+    monkeypatch.setattr(gen, "CHUNK_HOURS", 2)
+    monkeypatch.setattr(gen, "_fetch_chunk",
+                        lambda analysis, bounds, t0, t1, dest, timeout_s, fields="": open(dest, "wb").write(b"x"))
+    src = _src()
+    opened = []
+
+    class FakeDs:
+        analysis_time = ANALYSIS.strftime("%Y-%m-%d %H:%M:%S GMT")
+        variables = {"velu", "velv", "sep", "x", "y", "time"}
+
+        def __init__(self, *_):
+            opened.append(1)
+            self.n = len(opened)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def set_auto_mask(self, _):
+            pass
+
+        def __contains__(self, k):
+            return k in self.variables
+
+        def __getitem__(self, k):
+            if k == "y":
+                return src["lat"]
+            if k == "x":
+                return src["lon"]
+            if k == "time":
+                class T:
+                    units = "minutes since 1970-01-01 00:00:00"
+
+                    def __getitem__(self, _):
+                        return src["time"]
+                return T()
+            if k == "sep":
+                if self.n == 2:
+                    class Bad:
+                        def __getitem__(self, _):
+                            raise RuntimeError("NetCDF: HDF error")
+                    return Bad()
+                return src["sep"]
+            return {"velu": src["velu"], "velv": src["velv"]}[k]
+
+    monkeypatch.setattr(gen.netCDF4, "Dataset", FakeDs)
+    out = gen.download_region(RID, ANALYSIS, REGION["bounds"], 3, str(tmp_path),
+                              gen.time.monotonic() + 600)
+    assert len(opened) == 2
+    assert out["sep"] is None
+    assert out["velu"].shape[0] == 2 * src["velu"].shape[0]
