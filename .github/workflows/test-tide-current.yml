@@ -27,7 +27,7 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          pip install -q numpy scipy xarray netCDF4 eccodes pytest
+          pip install -q numpy scipy xarray netCDF4 eccodes pytest fsspec
 
       - name: Run tests
         run: python -m pytest -q scripts/tide-current/tests
