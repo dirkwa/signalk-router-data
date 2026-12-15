@@ -19,7 +19,8 @@ with KNMI HARMONIE wind/pressure, as published on the open NOOS Matroos server
 (source `dcsm7_harmonie_bf_f2w_zuno`, database `maps2d`). Matroos serves it
 interpolated to the ZUNO v4 curvilinear grid (638 x 1449), ~175-220 m cells
 in the Wadden and ~70-110 m in the Delta. Velocities are depth-averaged
-(east/north, m/s); land is masked, dry cells read exactly 0. Runs every 3 h
+(east/north, m/s); land is masked, dry cells read exactly 0. The
+water level `sep` (m, model reference level) is masked on dry cells. Runs every 3 h
 to +48 h (some runs in Nov 2026 stopped at +25 h).
 See generate_dcsm_gribs.py for the download, time and mask quirks.
 
@@ -69,6 +70,15 @@ TARGET_RES_LON_DEG = 0.0035
 # halves the files compared with the writer's 24-bit default.
 BITS_PER_VALUE = 12
 
+# Water level (sep) is masked on dry cells and the flats dry out with the
+# tide, so fewer cells than the currents mask have a water level. Live run
+# 2026-12-15 06Z, all 49 hourly steps: dcsm_wadden kept 95.8-96.5 % and
+# dcsm_delta 93.5-94.4 % of the currents cells. The generator fails the
+# water-level file if the share drops below this at any hour; 0.85 leaves
+# ~9-11 points of margin for spring tides and storm surge, yet still catches
+# a broken mask (e.g. sep mostly missing).
+MIN_WET_FRACTION = 0.85
+
 REGIONS = {
     "dcsm_wadden": {
         "name": "Dutch Wadden Sea (DCSM-FM)",
@@ -79,6 +89,8 @@ REGIONS = {
         "target_res_lat_deg": TARGET_RES_LAT_DEG,
         "target_res_lon_deg": TARGET_RES_LON_DEG,
         "bits_per_value": BITS_PER_VALUE,
+        "vertical_datum": "model_native",
+        "min_wet_fraction": MIN_WET_FRACTION,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.
         "forecast_hours": 25,
@@ -92,6 +104,8 @@ REGIONS = {
         "target_res_lat_deg": TARGET_RES_LAT_DEG,
         "target_res_lon_deg": TARGET_RES_LON_DEG,
         "bits_per_value": BITS_PER_VALUE,
+        "vertical_datum": "model_native",
+        "min_wet_fraction": MIN_WET_FRACTION,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.
         "forecast_hours": 25,
