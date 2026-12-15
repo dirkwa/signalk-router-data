@@ -3,13 +3,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Licensed under the GNU General Public License v3.0 or later.
 """
-GRIB2 generator for Rijkswaterstaat DCSM-FM 100 m forecast currents
-(Dutch Wadden Sea + Delta), from the open NOOS Matroos server.
+GRIB2 generator for Rijkswaterstaat DCSM-FM 100 m forecast currents and
+water level (Dutch Wadden Sea + Delta), from the open NOOS Matroos server.
 
 Pipeline: pick a run -> fetch each region's block of the native model grid
 with get_matroos (server-side crop) -> regrid the curvilinear source onto a
 regular lat/lon grid -> write one multi-message GRIB2 per region with the
 shared grib2_writer tail (same wire format as the CMEMS/CIOPS/OFS files).
+The water level (`sep`) is written as a second file per region,
+`<rid>_wl_native.grb2`, after the currents; see "Water level" below.
 
 Source quirks (checked on real runs, Nov-Dec 2026):
   - get_netcdf.php only serves a whole run: one ~4.5 GB NetCDF for the NW
@@ -31,10 +33,20 @@ Source quirks (checked on real runs, Nov-Dec 2026):
     kept as long as the hours are contiguous, and a run that does not reach
     forecast_hours (the guaranteed minimum) is rejected.
   - lat/lon (variables y/x) hold fill values outside the model domain.
-  - Land cells are masked (the mask does not change in time). Dry cells are
-    NOT masked: their velocity is exactly 0, and stays 0 here (a dry flat
-    has no current; it is not missing data).
-  - velu/velv are depth-averaged east/north components in m/s.
+  - velu/velv are depth-averaged east/north components in m/s. Their land
+    mask does not change in time. Dry cells are NOT masked there: velocity
+    is exactly 0, and stays 0 in the currents file (a dry flat has no
+    current; it is not missing data). Zero velocity is no dry signal (12-41
+    cells per hour have u=v=0 and a valid sep).
+  - sep (sea_surface_height_above_sea_level, m, fill value -9999) is the
+    water level. Its mask changes every hour and the velu mask is always a
+    subset of it, but it does NOT mark dry cells: a dry flat keeps a
+    stagnant "pond" level above the real water (live check: 203 cells flat
+    at ~1.29 m for 13 h while the regional median ran -0.62..+0.93 m) and is
+    masked only once it is 1-2 m above the tide. Zero velocity is no dry
+    signal either (12-41 cells per hour have u=v=0 and a valid sep), and no
+    depth field is served. So the sep mask is necessary, not sufficient:
+    ponds are removed on the source grid by waterlevel.mask_ponded.
 
 Regridding: Delaunay triangulation of the wet source cells, keeping only
 triangles whose three corners are neighbours in the source grid's own
@@ -47,10 +59,23 @@ is missing (GRIB2 bitmap). The interpolation weights depend only on the
 geometry, so they are built once per region as a sparse matrix and applied
 to every hour.
 
+Water level: sep is regridded with regrid_wet (waterlevel.py) using the same
+sparse matrix as the currents, but only the source cells that pass the sep
+mask and mask_ponded at that hour contribute (weighted mean), and a target
+with too little weight is missing. So a dry flat is normally missing in the
+file, not a stagnant level bleeding into the neighbouring water. The filter
+is a bound, not a proof: a surviving value is at most max_above_m above the
+tile's 20th-percentile level of the cells that tide over the run. It needs
+at least one full tide of hourly steps (min_wl_steps, 13); with fewer, water
+level is skipped (exit 2). The result must pass check_waterlevel first;
+otherwise only that file is dropped and the run exits 2 after the currents
+are written. The values are in the model's own reference level, hence the
+`native` datum tag. The currents path does not depend on sep at all.
+
 Usage:
     python generate_dcsm_gribs.py [--output-dir DIR] [--regions r1,r2]
         [--cycles 00,03,...] [--analysis YYYYMMDDHHMM] [--keep-raw]
-        [--forecast-hours N]
+        [--forecast-hours N] [--no-waterlevel]
 
 Requires: numpy, scipy, netCDF4, eccodes, curl.
 """
@@ -69,7 +94,11 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.spatial import Delaunay, cKDTree
 
-from grib2_writer import encode_grib2, retry
+from grib2_writer import (
+    CATEGORY_SURFACE_PROPERTIES, PARAM_SEA_LEVEL_DEVIATION,
+    encode_grib2, encode_scalar_grib2, retry,
+)
+from waterlevel import WL_BITS_PER_VALUE, check_waterlevel, mask_ponded, regrid_wet, wl_filename
 
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
@@ -103,6 +132,11 @@ KM_PER_DEG_LAT = 110.57
 
 class NoData(Exception):
     """Matroos has no data for the requested period (past the end of the run)."""
+
+
+class NotNetCDF(RuntimeError):
+    """Matroos answered with something that is not a NetCDF file (and not the
+    "no data" message), e.g. an error page for a field it does not serve."""
 
 
 class OutOfTime(Exception):
@@ -141,13 +175,14 @@ def pick_run(cycles: list, wanted: datetime = None) -> datetime:
 
 
 def _fetch_chunk(analysis: datetime, bounds: dict, t0: datetime, t1: datetime, dest: str,
-                 timeout_s: int) -> None:
-    """One get_matroos request: velu/velv on the native curvilinear cells
-    covering bounds (+ margin), hourly from t0 to t1, as NetCDF."""
+                 timeout_s: int, fields: str = "velu,velv,sep") -> None:
+    """One get_matroos request: the given fields (velu/velv, plus sep for
+    water level) on the native curvilinear cells covering bounds (+ margin),
+    hourly from t0 to t1, as NetCDF."""
     m = CROP_MARGIN_DEG
     url = (f"{rws_dcsm.MATROOS_BASE}/get_matroos.php?source={rws_dcsm.MATROOS_SOURCE}"
            f"&anal={analysis:%Y%m%d%H%M}&from={t0:%Y%m%d%H%M}&to={t1:%Y%m%d%H%M}"
-           f"&stridetime={STRIDE_HOURLY}&field=velu,velv&format=nc&coords=WGS84"
+           f"&stridetime={STRIDE_HOURLY}&field={fields}&format=nc&coords=WGS84"
            f"&xmin={bounds['min_lon'] - m:.4f}&xmax={bounds['max_lon'] + m:.4f}"
            f"&ymin={bounds['min_lat'] - m:.4f}&ymax={bounds['max_lat'] + m:.4f}")
     tmp = dest + ".part"
@@ -160,7 +195,7 @@ def _fetch_chunk(analysis: datetime, bounds: dict, t0: datetime, t1: datetime, d
             # "er is geen data beschikbaar ... in de gevraagde periode"
             if "geen data" in text:
                 raise NoData(text)
-            raise RuntimeError(f"not a NetCDF file: {text[:200]!r}")
+            raise NotNetCDF(f"not a NetCDF file: {text[:200]!r}")
         os.replace(tmp, dest)
     finally:
         if os.path.exists(tmp):
@@ -180,6 +215,11 @@ def _fetch_chunk_retrying(label: str, deadline: float, **kwargs) -> None:
         except NoData:
             raise
         except Exception as e:
+            # With sep requested a non-NetCDF answer most likely means a
+            # refused field: let the caller fall back at once instead of
+            # spending the retry budget on the same request.
+            if isinstance(e, NotNetCDF) and "sep" in kwargs.get("fields", ""):
+                raise
             wait = RETRY_WAIT_S * attempt
             if attempt == REQUEST_ATTEMPTS or deadline - time.monotonic() - wait < 30:
                 raise
@@ -203,11 +243,15 @@ def _parse_analysis_attr(ds) -> datetime:
 
 
 def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, work_dir: str,
-                    deadline: float, keep: bool = False) -> dict:
-    """Hourly velu/velv for one region from +0 h to +max_hours (or the end of
-    the run, whichever comes first), fetched in CHUNK_HOURS pieces and
-    joined. Returns lat/lon (2-D), analysis/time (minutes since epoch) and
-    the masked u/v stacks (time, row, col)."""
+                    deadline: float, keep: bool = False, waterlevel: bool = True) -> dict:
+    """Hourly velu/velv (and sep for water level) for one region from +0 h to
+    +max_hours (or the end of the run, whichever comes first), fetched in
+    CHUNK_HOURS pieces and joined. Returns lat/lon (2-D), analysis/time
+    (minutes since epoch) and the masked u/v stacks (time, row, col), plus
+    `sep` (None when it was not requested or a chunk lacks the variable: that
+    only fails water level, never the currents)."""
+    fields = "velu,velv,sep" if waterlevel else "velu,velv"
+    sep_ok = waterlevel
     parts, start = [], 0
     try:
         while start <= max_hours:
@@ -215,10 +259,27 @@ def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, 
             dest = os.path.join(work_dir, f"_dcsm_{analysis:%Y%m%d%H%M}_{rid}_{start:02d}.nc")
             t0 = time.monotonic()
             try:
-                _fetch_chunk_retrying(f"get_matroos +{start}..+{stop} h", deadline,
-                                      analysis=analysis, bounds=bounds,
-                                      t0=analysis + timedelta(hours=start),
-                                      t1=analysis + timedelta(hours=stop), dest=dest)
+                try:
+                    _fetch_chunk_retrying(f"get_matroos +{start}..+{stop} h", deadline,
+                                          analysis=analysis, bounds=bounds,
+                                          t0=analysis + timedelta(hours=start),
+                                          t1=analysis + timedelta(hours=stop), dest=dest,
+                                          fields=fields)
+                except NotNetCDF as e:
+                    if "sep" not in fields:
+                        raise
+                    # Matroos may reject the sep field; the currents must not
+                    # depend on it. Retry this chunk once without sep and give
+                    # up water level for the region (it then fails -> exit 2).
+                    print(f"  {rid}: get_matroos refused {fields} ({type(e).__name__}: {e}); "
+                          f"this may be transient rather than a refused field; "
+                          f"retrying without sep, no water level for this region", file=sys.stderr)
+                    fields, sep_ok = "velu,velv", False
+                    _fetch_chunk_retrying(f"get_matroos +{start}..+{stop} h", deadline,
+                                          analysis=analysis, bounds=bounds,
+                                          t0=analysis + timedelta(hours=start),
+                                          t1=analysis + timedelta(hours=stop), dest=dest,
+                                          fields=fields)
             except NoData:
                 if not parts:
                     raise RuntimeError(f"Matroos has no data for run {analysis:%Y%m%d%H%M}")
@@ -229,7 +290,7 @@ def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, 
             start = stop + 1
 
         lat = lon = None
-        times, us, vs = [], [], []
+        times, us, vs, seps = [], [], [], []
         for path in parts:
             with netCDF4.Dataset(path) as ds:
                 ds.set_auto_mask(True)
@@ -246,6 +307,17 @@ def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, 
                 times.append(_minutes_since_epoch(ds["time"]))
                 us.append(ds["velu"][:])
                 vs.append(ds["velv"][:])
+                if sep_ok:
+                    # sep is optional: an unreadable sep only drops water level
+                    # for this region, never the currents read above.
+                    try:
+                        seps.append(ds["sep"][:] if "sep" in ds.variables else None)
+                    except Exception as e:
+                        print(f"  sep unreadable in {os.path.basename(path)} "
+                              f"({type(e).__name__}: {e}); no water level for this region",
+                              file=sys.stderr)
+                        sep_ok = False
+                        seps = []
     finally:
         if not keep:
             for path in parts:
@@ -254,7 +326,9 @@ def download_region(rid: str, analysis: datetime, bounds: dict, max_hours: int, 
     return {"lat": lat, "lon": lon,
             "analysis": (analysis - EPOCH).total_seconds() / 60.0,
             "time": np.concatenate(times),
-            "velu": np.ma.concatenate(us), "velv": np.ma.concatenate(vs)}
+            "velu": np.ma.concatenate(us), "velv": np.ma.concatenate(vs),
+            "sep": (np.ma.concatenate(seps) if sep_ok and seps and all(x is not None for x in seps)
+                    else None)}
 
 
 # ---------------------------------------------------------------------------
@@ -386,7 +460,10 @@ def target_axes(bounds: dict, res_lat: float, res_lon: float) -> tuple:
 # Per region
 # ---------------------------------------------------------------------------
 
-def process_region(rid, r, src, analysis, slots, out_dir):
+def process_region(rid, r, src, analysis, slots, out_dir, waterlevel=True):
+    """Write the currents file, then (if requested) the water-level file.
+    Returns (currents path, water-level ok); water level is ok when not
+    requested, and its failure never costs the currents file."""
     out = os.path.join(out_dir, f"{rid}_currents.grb2")
     rs, cs, lat2d, lon2d = read_crop(src, r["bounds"])
     lats, lons = target_axes(r["bounds"], r["target_res_lat_deg"], r["target_res_lon_deg"])
@@ -423,7 +500,84 @@ def process_region(rid, r, src, analysis, slots, out_dir):
         int(f"{analysis:%Y%m%d}"), analysis.hour * 100, out,
         bits_per_value=r.get("bits_per_value"),
     )
-    return out
+    if not waterlevel:
+        return out, True
+    try:
+        wl_ok = write_waterlevel(rid, r, src, analysis, slots, out_dir, (rs, cs), wet, mat, valid,
+                                 (lats, lons)) is not None
+    except Exception as e:
+        print(f"  {rid}: water level ERROR — {type(e).__name__}: {e!r}", file=sys.stderr)
+        traceback.print_exc()
+        wl_ok = False
+    return out, wl_ok
+
+
+def write_waterlevel(rid, r, src, analysis, slots, out_dir, crop, wet, mat, valid, axes):
+    """Regrid sep per hour (only the cells wet at that hour contribute),
+    check it and write `<rid>_wl_<datum>.grb2`. Returns the path, or None
+    (nothing written) when sep is missing or a check fails. `crop`, `wet`,
+    `mat`, `valid` and `axes` are the currents' crop, wet mask, regridding
+    matrix, target-valid mask and (lats, lons), so both files share a grid."""
+    if src.get("sep") is None:
+        print(f"  {rid}: water level skipped: no sep in the data", file=sys.stderr)
+        return None
+    rs, cs = crop
+    lats, lons = axes
+    nj, ni = len(lats), len(lons)
+    min_steps = r["min_wl_steps"]
+    if len(slots) < min_steps:
+        print(f"  {rid}: water level skipped: {len(slots)} steps, need at least {min_steps} "
+              f"(one full tide) to tell tidal cells from stuck dry ones", file=sys.stderr)
+        return None
+    u_mask = np.ma.getmaskarray(src["velu"][slots[0][0], rs, cs])
+    problems = []
+    sv_all, wet_all = [], []
+    for ti, lead in slots:
+        s = src["sep"][ti, rs, cs]
+        smask = np.ma.getmaskarray(s)
+        sv = np.ma.filled(s, np.nan).astype(np.float64)
+        # The static velu land mask must lie inside the hourly sep mask,
+        # otherwise a land cell would carry a water level.
+        if (u_mask & ~smask).any():
+            problems.append(f"+{lead} h: velu land mask is not a subset of the sep mask")
+        sv_all.append(sv)
+        wet_all.append(wet & ~smask & np.isfinite(sv))
+    # sep does not mask dry cells until they stand 1-2 m above the tide:
+    # drop the stagnant ponds on the source grid, before regridding. Needs
+    # the whole run, to find the cells that really tide.
+    sv_all, wet_before = np.stack(sv_all), np.stack(wet_all)
+    wet_all, tiles_dropped = mask_ponded(sv_all, wet_before, **r["ponded_filter"])
+    removed = (wet_before.sum(axis=(1, 2)) - wet_all.sum(axis=(1, 2))).tolist()
+
+    fields, valids, hours, fracs = [], [], [], []
+    for (ti, lead), sv, wet_t in zip(slots, sv_all, wet_all):
+        out_v, ok = regrid_wet(mat, valid, sv[wet], wet_t[wet])
+        fields.append(out_v.reshape(nj, ni))
+        valids.append(ok.reshape(nj, ni))
+        hours.append(lead)
+        fracs.append(float(wet_t.sum()) / float(wet.sum()))
+
+    problems += check_waterlevel(fields, valids, hours, currents_valid=[valid] * len(hours),
+                                 currents_hours=hours, cfg=r)
+    eta = np.concatenate([f[m] for f, m in zip(fields, valids)])
+    eta_txt = f"{eta.min():.2f}..{eta.max():.2f} m" if eta.size else "no valid cells"
+    print(f"  {rid}: water level: wet {100 * min(fracs):.1f}-{100 * max(fracs):.1f}% of source "
+          f"cells; pond filter removed {min(removed)}-{max(removed)} cells per step "
+          f"and dropped {tiles_dropped} tile(s) without enough tidal cells; eta {eta_txt}", file=sys.stderr)
+    if problems:
+        print(f"  {rid}: water level failed checks, not written:", file=sys.stderr)
+        for p in problems:
+            print(f"    - {p}", file=sys.stderr)
+        return None
+
+    path = os.path.join(out_dir, wl_filename(rid, r["vertical_datum"]))
+    encode_scalar_grib2(
+        float(lats[0]), float(lons[0]), float(r["target_res_lat_deg"]), float(r["target_res_lon_deg"]),
+        ni, nj, fields, valids, hours, int(f"{analysis:%Y%m%d}"), analysis.hour * 100, path,
+        category=CATEGORY_SURFACE_PROPERTIES, parameter=PARAM_SEA_LEVEL_DEVIATION,
+        bits_per_value=WL_BITS_PER_VALUE,
+    )
+    return path
 
 
 def main():
@@ -439,6 +593,8 @@ def main():
                         help="Keep the downloaded NetCDF pieces")
     parser.add_argument("--forecast-hours", type=int, default=None,
                         help="Require and write exactly this horizon (testing only)")
+    parser.add_argument("--no-waterlevel", action="store_true",
+                        help="Skip the water-level (sep) file and do not request sep")
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -462,7 +618,7 @@ def main():
 
     fh = args.forecast_hours
     deadline = time.monotonic() + DOWNLOAD_BUDGET_S
-    generated, failed = 0, []
+    generated, failed, wl_failed = 0, [], []
     for rid in selected:
         r = REGIONS[rid]
         print(f"\n=== {rid} ({r['name']}) ===", file=sys.stderr)
@@ -470,10 +626,12 @@ def main():
         max_h = fh if fh is not None else r.get("max_forecast_hours", r["forecast_hours"])
         try:
             src = download_region(rid, analysis, r["bounds"], max_h, args.output_dir,
-                                  deadline, keep=args.keep_raw)
+                                  deadline, keep=args.keep_raw,
+                                  waterlevel=not args.no_waterlevel)
             slots = select_hours(src, min_h, max_h)
             print(f"  lead hours {slots[0][1]}..{slots[-1][1]} ({len(slots)} steps)", file=sys.stderr)
-            path = process_region(rid, r, src, analysis, slots, args.output_dir)
+            path, wl_ok = process_region(rid, r, src, analysis, slots, args.output_dir,
+                                         waterlevel=not args.no_waterlevel)
         except Exception as e:
             print(f"  {rid}: ERROR — {type(e).__name__}: {e!r}", file=sys.stderr)
             traceback.print_exc()
@@ -481,6 +639,8 @@ def main():
             continue
         print(f"  {os.path.basename(path)}: {os.path.getsize(path)} bytes", file=sys.stderr)
         generated += 1
+        if not wl_ok:
+            wl_failed.append(rid)
 
     # Same exit codes as the other generators: 1 = nothing produced,
     # 2 = some regions failed (the workflow still uploads the others).
@@ -489,6 +649,12 @@ def main():
         sys.exit(1)
     if failed:
         print(f"\n{len(failed)} region(s) failed: {', '.join(failed)} — failing.", file=sys.stderr)
+        sys.exit(2)
+    # Currents were written for these regions (and uploaded by the workflow);
+    # only their water-level file is missing. Same exit code.
+    if wl_failed:
+        print(f"\nWater level failed for {len(wl_failed)} region(s): "
+              f"{', '.join(wl_failed)} — failing.", file=sys.stderr)
         sys.exit(2)
 
 

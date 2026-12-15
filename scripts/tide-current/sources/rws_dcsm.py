@@ -19,7 +19,9 @@ with KNMI HARMONIE wind/pressure, as published on the open NOOS Matroos server
 (source `dcsm7_harmonie_bf_f2w_zuno`, database `maps2d`). Matroos serves it
 interpolated to the ZUNO v4 curvilinear grid (638 x 1449), ~175-220 m cells
 in the Wadden and ~70-110 m in the Delta. Velocities are depth-averaged
-(east/north, m/s); land is masked, dry cells read exactly 0. Runs every 3 h
+(east/north, m/s); land is masked, dry cells read exactly 0. The
+water level `sep` (m, model reference level) is not reliably masked on dry
+cells (see generate_dcsm_gribs.py). Runs every 3 h
 to +48 h (some runs in Nov 2026 stopped at +25 h).
 See generate_dcsm_gribs.py for the download, time and mask quirks.
 
@@ -69,6 +71,33 @@ TARGET_RES_LON_DEG = 0.0035
 # halves the files compared with the writer's 24-bit default.
 BITS_PER_VALUE = 12
 
+# Dry-cell ("pond") filter for the water level, applied on the source grid by
+# waterlevel.mask_ponded: sep keeps a stagnant level on dry flats, above the
+# real water, and is only masked once the cell is 1-2 m above the tide. In
+# each block x block tile of source cells, a cell is kept only if it is at
+# most max_above_m above the tile's `quantile`-th percentile level; tiles
+# with fewer than min_block_cells tidal cells are dropped. Masking too much
+# only loses data.
+# The reference level comes only from tidal cells (valid at every step, range
+# over the run > min_tidal_range_m), so ponds cannot define it.
+PONDED_FILTER = {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cells": 20,
+                 "min_tidal_range_m": 0.3,
+                 # Dry cells that report their bed level once the tide has
+                 # fallen past them: drop a cell that moved < stagnant_m per
+                 # hour while the tile's reference moves > ref_rate_m/h.
+                 "stagnant_m": 0.01, "ref_rate_m": 0.10}
+# Tidal cells are found from the temporal range, which needs a full tide:
+# 13 hourly steps (+0..+12 h) cover one period of ~12.4 h. With fewer steps
+# (e.g. a --forecast-hours 3 smoke run) water level is skipped.
+MIN_WL_STEPS = 13
+
+# After the pond filter, live runs (2026-12-15, 12 h = one full tide) kept
+# 87.1-94.6 % (dcsm_wadden) and 89.1-93.3 % (dcsm_delta) of the currents
+# cells, lowest around low water. The generator fails the water-level file if
+# the share drops below this at any hour; 0.75 leaves ~12 points for a deeper
+# spring low, yet still catches a broken mask (e.g. sep mostly missing).
+MIN_WET_FRACTION = 0.75
+
 REGIONS = {
     "dcsm_wadden": {
         "name": "Dutch Wadden Sea (DCSM-FM)",
@@ -79,6 +108,10 @@ REGIONS = {
         "target_res_lat_deg": TARGET_RES_LAT_DEG,
         "target_res_lon_deg": TARGET_RES_LON_DEG,
         "bits_per_value": BITS_PER_VALUE,
+        "vertical_datum": "model_native",
+        "min_wet_fraction": MIN_WET_FRACTION,
+        "ponded_filter": PONDED_FILTER,
+        "min_wl_steps": MIN_WL_STEPS,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.
         "forecast_hours": 25,
@@ -92,6 +125,10 @@ REGIONS = {
         "target_res_lat_deg": TARGET_RES_LAT_DEG,
         "target_res_lon_deg": TARGET_RES_LON_DEG,
         "bits_per_value": BITS_PER_VALUE,
+        "vertical_datum": "model_native",
+        "min_wet_fraction": MIN_WET_FRACTION,
+        "ponded_filter": PONDED_FILTER,
+        "min_wl_steps": MIN_WL_STEPS,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.
         "forecast_hours": 25,
