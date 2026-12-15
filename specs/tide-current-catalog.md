@@ -215,7 +215,9 @@ is dropped alone; no other source is affected.
 **File name (R1).** The datum is part of the file name: the last path segment of the
 `url_template` is exactly `<region_id>_wl_<tag>.grb2` where `<tag>` is the tag of the resolved
 datum (table below), e.g. `ibi_galicia_wl_native.grb2`. `region_id` and `currents_region_id` are
-each unique within a source. A producer that changes a region's datum publishes a new file name.
+each unique within a source, and `currents_region_id` equals `region_id` (the file is on the
+currents grid of the same region). Every file carries a `boundary_geometry` (Polygon or
+MultiPolygon). A producer that changes a region's datum publishes a new file name.
 A consumer refuses a file whose name tag and datum disagree.
 
 ### 9.2 Vertical datums

@@ -79,6 +79,8 @@ def _validate_common(src: dict) -> list[str]:
                 errors.append(f"  files[{i}] must be an object")
             elif "filename" not in entry and "url_template" not in entry:
                 errors.append(f"  files[{i}] must have 'filename' or 'url_template'")
+            elif "region_id" in entry and not _is_str(entry["region_id"]):
+                errors.append(f"  files[{i}]: 'region_id' must be a non-empty string")
     elif "files" in src:
         errors.append("  'files' must be an array")
     if "tags" in src:
@@ -151,12 +153,18 @@ def _validate_waterlevel(src: dict) -> list[str]:
         crid = entry.get("currents_region_id")
         if not _is_str(crid):
             errors.append(f"  {where}: missing 'currents_region_id'")
+        elif _is_str(rid) and crid != rid:
+            errors.append(f"  {where}: currents_region_id {crid!r} must equal region_id {rid!r}")
         elif crid in seen_currents:
             errors.append(f"  {where}: duplicate currents_region_id {crid!r}")
         else:
             seen_currents.add(crid)
         if not _is_str(entry.get("url_template")):
             errors.append(f"  {where}: missing 'url_template'")
+        geom = entry.get("boundary_geometry")
+        if not (isinstance(geom, dict) and geom.get("type") in ("Polygon", "MultiPolygon")
+                and isinstance(geom.get("coordinates"), list) and geom["coordinates"]):
+            errors.append(f"  {where}: 'boundary_geometry' must be a non-empty Polygon or MultiPolygon")
 
         datum, method = resolve_datum(src, entry)
         if datum is None:
@@ -302,7 +310,8 @@ def _cross_problems(wl: dict, by_id: dict, dup_ids: set) -> list[str]:
         problems.append(f"currents source {cur['id']!r} has type {cur.get('type')!r}, not 'grib2'")
         cur_regions = None
     else:
-        cur_regions = {f.get("region_id") for f in cur["files"]}
+        cur_regions = {f["region_id"] for f in cur["files"]
+                       if isinstance(f, dict) and isinstance(f.get("region_id"), str)}
     for entry in wl["files"]:
         rid = entry["region_id"]
         if cur_regions is not None and entry["currents_region_id"] not in cur_regions:
@@ -315,6 +324,10 @@ def _cross_problems(wl: dict, by_id: dict, dup_ids: set) -> list[str]:
                                 f"must be the file's own region")
                 continue
             sep = by_id.get(conv["source_id"])
+            if conv["source_id"] in dup_ids:
+                problems.append(f"{rid}: conversion source id {conv['source_id']!r} is used by "
+                                f"more than one source")
+                continue
             if sep is None or sep.get("type") != SEPARATION_TYPE:
                 problems.append(f"{rid}: conversion source {conv['source_id']!r} is not a "
                                 f"{SEPARATION_TYPE} source in the index")

@@ -241,7 +241,8 @@ function getCurrentCatalog() {
 
 function rebuildTagsForCurrentCatalog() {
   const { items: allItems } = getCurrentCatalog();
-  const items = state.activeCatalog === 'tidal' ? itemsInScope(allItems, state.activeTypes) : allItems;
+  // Only tags of items the type selection can show (empty selection = All, without water level)
+  const items = state.activeCatalog === 'tidal' ? allItems.filter(itemPassesTypeFilter) : allItems;
   const tagCounts = new Map();
   for (const item of items) {
     for (const t of item.tags) {
@@ -480,13 +481,16 @@ function itemsInScope(items, activeTypes) {
   return items.filter((i) => i.type !== WATERLEVEL_TYPE || activeTypes.has(WATERLEVEL_TYPE));
 }
 
+// The type part of the filters: no type selected = "All", which never includes water-level items
+function itemPassesTypeFilter(item) {
+  if (state.activeTypes.size === 0) return item.type !== WATERLEVEL_TYPE;
+  return state.activeTypes.has(item.type);
+}
+
 function itemMatchesFilters(item) {
   const q = state.searchQuery.trim().toLowerCase();
   const isTidal = state.activeCatalog === 'tidal';
-  if (isTidal) {
-    // No type selected = "All", which never includes water-level items
-    if (state.activeTypes.size === 0 ? item.type === WATERLEVEL_TYPE : !state.activeTypes.has(item.type)) return false;
-  }
+  if (isTidal && !itemPassesTypeFilter(item)) return false;
   if (state.activeTags.size > 0) {
     for (const t of state.activeTags) {
       if (!item.tags.includes(t)) return false;
@@ -542,10 +546,20 @@ function applyFilters({ fitMap = false } = {}) {
   const total = isTidal ? itemsInScope(sourceItems, state.activeTypes).length : sourceItems.length;
   const wlCount = isTidal && state.activeTypes.has(WATERLEVEL_TYPE)
     ? filtered.filter((i) => i.type === WATERLEVEL_TYPE).length : 0;
-  const wlSuffix = wlCount > 0 ? ` (incl. ${wlCount} water level)` : '';
+  const wlOnly = isTidal && state.activeTypes.size === 1 && state.activeTypes.has(WATERLEVEL_TYPE);
   const noun = isTidal ? 'tidal datasets' : (sourceItems.length === 1 ? 'routing database' : 'routing databases');
-  document.getElementById('results-summary').textContent =
-    `Showing ${filtered.length} of ${total} ${noun}${wlSuffix}`;
+  let summary;
+  if (wlOnly) {
+    const wlTotal = sourceItems.filter((i) => i.type === WATERLEVEL_TYPE).length;
+    const regions = `water-level region${wlTotal === 1 ? '' : 's'}`;
+    summary = state.activeTags.size > 0 || q.length > 0
+      ? `Showing ${filtered.length} of ${wlTotal} ${regions}`
+      : `Showing ${wlTotal} ${regions}`;
+  } else {
+    const wlSuffix = wlCount > 0 ? ` (incl. ${wlCount} water level)` : '';
+    summary = `Showing ${filtered.length} of ${total} ${noun}${wlSuffix}`;
+  }
+  document.getElementById('results-summary').textContent = summary;
 }
 
 function updateTidalTypeCounts() {

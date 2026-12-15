@@ -22,6 +22,7 @@ IBI_CURRENTS = {
 
 def wl_file(rid="r1", datum="model_native", method="raw", tag="native", **extra):
     f = {"region_id": rid, "currents_region_id": rid,
+         "boundary_geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]},
          "url_template": f"https://x/{rid}_wl_{tag}.grb2",
          "vertical_datum": datum, "datum_method": method}
     f.update(extra)
@@ -338,8 +339,8 @@ def test_file_name_is_anchored_and_exact():
 
 
 def test_duplicate_currents_region_id():
-    a, b = wl_file("r1"), wl_file("r2", currents_region_id="r1")
-    assert any("duplicate currents_region_id" in e for e in errors_of(wl_source([a, b])))
+    errs = errors_of(wl_source([wl_file("r1"), wl_file("r1")]))
+    assert any("duplicate currents_region_id" in e for e in errs)
 
 
 def test_separation_sha256_format():
@@ -369,3 +370,59 @@ def test_cross_source_non_string_and_duplicate_currents_ids():
     kept, errs = cross(IBI_CURRENTS, IBI_CURRENTS, wl_source())
     assert [s["id"] for s in kept] == ["toy", "toy"]
     assert any("more than one source" in e for e in errs)
+
+
+# --- review round 2 ---------------------------------------------------------
+
+def test_non_string_region_id_is_rejected_not_raised():
+    cur = copy.deepcopy(IBI_CURRENTS)
+    cur["files"][0]["region_id"] = []
+    assert any("'region_id' must be" in e for e in errors_of(cur))
+    fragments, errs = gi.accept_fragments([cur, wl_source()], "x.py")
+    assert errs and "toy" not in [s["id"] for s in fragments]
+    # check_cross_source called directly with such a source must not raise either
+    kept, errs = gi.check_cross_source([cur, wl_source()])
+    assert [s["id"] for s in kept] == ["toy"] or errs
+
+
+def test_cross_check_survives_bad_currents_region_id():
+    cur = copy.deepcopy(IBI_CURRENTS)
+    cur["files"][0]["region_id"] = []
+    index, errs = gi.build_index([cur, wl_source()], "t")
+    assert "toy_waterlevel" not in [s["id"] for s in index["sources"]]
+
+
+def test_duplicate_separation_id_drops_waterlevel():
+    ok = wl_source([msl_file("r1", datum_conversions=[conv()]), msl_file("r2")])
+    kept, errs = cross(IBI_CURRENTS, sep_source(), sep_source(), ok)
+    assert "toy_waterlevel" not in [s["id"] for s in kept]
+    assert [s["id"] for s in kept].count("toy_sep") == 2
+    assert any("more than one source" in e for e in errs)
+
+
+def test_waterlevel_files_need_boundary_geometry():
+    for bad in (None, {}, {"type": "Point", "coordinates": [0, 0]},
+                {"type": "Polygon", "coordinates": []}, "x"):
+        f = wl_file()
+        if bad is None:
+            del f["boundary_geometry"]
+        else:
+            f["boundary_geometry"] = bad
+        assert any("boundary_geometry" in e for e in errors_of(wl_source([f]))), bad
+    f = wl_file()
+    f["boundary_geometry"] = {"type": "MultiPolygon", "coordinates": [[[[0, 0], [1, 0], [1, 1], [0, 0]]]]}
+    assert errors_of(wl_source([f])) == []
+
+
+def test_currents_region_id_must_equal_region_id():
+    f = wl_file("r1", currents_region_id="r2")
+    assert any("must equal region_id" in e for e in errors_of(wl_source([f])))
+
+
+def test_validator_crash_is_reported_and_currents_kept(monkeypatch):
+    def boom(src):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(gi, "_validate_waterlevel", boom)
+    fragments, errs = gi.accept_fragments([copy.deepcopy(IBI_CURRENTS), wl_source()], "x.py")
+    assert [s["id"] for s in fragments] == ["toy"]
+    assert any("could not validate" in e and "boom" in e for e in errs)

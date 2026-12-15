@@ -426,3 +426,29 @@ def test_ofs_release_notes_flag_off_has_no_water_level_column(monkeypatch, capsy
     assert "Water level" not in out and "_wl_" not in out
     rows = [l for l in out.splitlines() if l.startswith("| ")]
     assert len({l.count("|") for l in rows}) == 1
+
+
+def test_release_notes_cell_for_region_without_waterlevel():
+    cfg = {"vertical_datum": "model_native", "waterlevel": False}
+    assert cw.release_notes_cell("a", cfg, "https://r") == "—"
+    assert "_wl_native.grb2" in cw.release_notes_cell("a", {"vertical_datum": "model_native"}, "https://r/")
+
+
+# --- golden hashes of the currents sources ----------------------------------------
+
+GOLDEN = os.path.join(HERE, "currents_sources.sha256.json")
+
+
+def currents_digest(src):
+    import hashlib
+    return hashlib.sha256(json.dumps(strip_volatile(src), sort_keys=True).encode("utf-8")).hexdigest()
+
+
+@pytest.mark.parametrize("name", ALL_COLLECTORS)
+def test_currents_source_golden_hash(name, capsys):
+    golden = json.load(open(GOLDEN, encoding="utf-8"))
+    cur = run_collector(name, capsys)[0]
+    assert currents_digest(cur) == golden[cur["id"]], (
+        f"The currents source {cur['id']} changed. If you changed a collector's currents "
+        f"output on purpose, update tests/currents_sources.sha256.json (a currents change must "
+        f"be a visible, reviewed change).")
