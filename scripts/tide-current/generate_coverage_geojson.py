@@ -48,7 +48,7 @@ like `type` or `source` id directly.
 import json
 import sys
 
-from source_type_labels import style_for
+from source_type_labels import coverage_sources, style_for
 
 
 def _is_global(bbox: dict) -> bool:
@@ -90,7 +90,7 @@ def main() -> None:
         index = json.load(f)
 
     features = []
-    for src in index.get("sources", []):
+    for src in coverage_sources(index.get("sources", [])):
         src_type = src.get("type", "")
         style = style_for(src_type)
         style_props = _style_properties(src_type)

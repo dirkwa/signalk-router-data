@@ -17,6 +17,7 @@ import sys
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
     sys.path.insert(0, _SOURCES_DIR)
+from catalog_waterlevel import release_notes_cell  # noqa: E402
 import nos_ofs  # noqa: E402
 
 
@@ -45,6 +46,8 @@ def _cycles(m: dict) -> str:
 
 
 def main() -> None:
+    # Water-level column only while the collector advertises water level.
+    with_wl = getattr(nos_ofs, "PUBLISH_WATERLEVEL_TO_CATALOG", False)
     lines = [
         "Rolling data release: gridded **surface current forecasts for US waters** "
         "(tide + weather + river forcing), regenerated four times daily from "
@@ -53,16 +56,26 @@ def main() -> None:
         "from a curvilinear native grid) to a per-region resolution and re-encoded as "
         "compact GRIB2.",
         "",
-        "| Region | Model | Download | Coverage | Resolution | Forecast | NOAA cycles |",
-        "|--------|-------|----------|----------|------------|----------|-------------|",
     ]
+    if with_wl:
+        lines += [
+            "| Region | Model | Download | Water level | Coverage | Resolution | Forecast | NOAA cycles |",
+            "|--------|-------|----------|-------------|----------|------------|----------|-------------|",
+        ]
+    else:
+        lines += [
+            "| Region | Model | Download | Coverage | Resolution | Forecast | NOAA cycles |",
+            "|--------|-------|----------|----------|------------|----------|-------------|",
+        ]
     for mid, m in {**nos_ofs.MODELS, **nos_ofs.CURVILINEAR_MODELS}.items():
         fname = f"{mid}_currents.grb2"
         url = f"{nos_ofs.GITHUB_RELEASE_BASE}/{fname}"
         region = m["name"].replace(" Operational Forecast System", "")
         forecast_desc = _forecast_curvilinear(m) if mid in nos_ofs.CURVILINEAR_MODELS else _forecast(m)
+        wl_cell = f"| {release_notes_cell(mid, m, nos_ofs.GITHUB_RELEASE_BASE)} " if with_wl else ""
         lines.append(
-            f"| {region} | {mid.upper()} | [{fname}]({url}) | {_coverage(m['bounds'])} "
+            f"| {region} | {mid.upper()} | [{fname}]({url}) {wl_cell}"
+            f"| {_coverage(m['bounds'])} "
             f"| {_resolution(m['target_res_deg'])} | {forecast_desc} | {_cycles(m)} |"
         )
     lines += [

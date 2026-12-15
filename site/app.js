@@ -9,9 +9,36 @@ const RAW_BASE = 'https://raw.githubusercontent.com/marcelrv/signalk-router-data
 const TYPE_META = {
   routing:  { label: 'Routing DB',        short: 'Routing',  category: 'Navigable routing graph', order: 0 },
   grib2:    { label: 'Forecast (GRIB2)',  short: 'GRIB2',    category: 'Forecast currents (tide + weather)', order: 1 },
+  'grib2-waterlevel': { label: 'Water level (GRIB2)', short: 'Water level', category: 'Forecast water level (model datum)', order: 1.5 },
   utcef:    { label: 'Predicted (UTCEF)', short: 'UTCEF',    category: 'Predicted currents (astronomical)', order: 2 },
   harmonic: { label: 'Harmonic',          short: 'Harmonic', category: 'Predicted stations (astronomical)', order: 3 },
 };
+
+// Water-level items are their own selection: "All" never includes them, they
+// appear only while the Water level pill is on.
+const WATERLEVEL_TYPE = 'grib2-waterlevel';
+// Types that are GRIB2 files with one file per region (see normalizeTideCurrentIndex)
+const GRIB2_TYPES = new Set(['grib2', WATERLEVEL_TYPE]);
+
+const DATUM_LABELS = {
+  model_native: 'Model native (the model\'s own level)',
+  msl: 'Mean sea level (MSL)',
+  lat: 'Lowest astronomical tide (LAT)',
+  mllw: 'Mean lower low water (MLLW)',
+  chs_cd: 'CHS chart datum',
+  igld85: 'IGLD 1985',
+  lwd: 'Great Lakes low water datum (LWD)',
+};
+const DATUM_METHOD_LABELS = {
+  raw: 'raw model output, unchanged',
+  model_mdt: 'model level minus the model mean dynamic topography',
+  model_mean: 'model level minus a model mean of at least one year',
+  provider_field: 'converted by the data provider',
+  official_grid: 'official separation grid applied',
+  tide_model_grid: 'tide-model separation grid applied',
+};
+// Datums a chart depth may be referenced to; anything else is display only
+const CHART_DATUMS = new Set(['lat', 'mllw', 'chs_cd', 'lwd']);
 
 const BASEMAP = {
   url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -192,7 +219,7 @@ async function loadCatalogs() {
       generated: tideIndex.generated || null,
     };
 
-    document.getElementById('tab-count-tidal').textContent = String(state.catalogs.tidal.items.length);
+    document.getElementById('tab-count-tidal').textContent = String(itemsInScope(state.catalogs.tidal.items, new Set()).length);
     document.getElementById('tab-count-routing').textContent = String(state.catalogs.routing.items.length);
 
     updateTidalTypeCounts();
@@ -213,7 +240,9 @@ function getCurrentCatalog() {
 }
 
 function rebuildTagsForCurrentCatalog() {
-  const { items } = getCurrentCatalog();
+  const { items: allItems } = getCurrentCatalog();
+  // Only tags of items the type selection can show (empty selection = All, without water level)
+  const items = state.activeCatalog === 'tidal' ? allItems.filter(itemPassesTypeFilter) : allItems;
   const tagCounts = new Map();
   for (const item of items) {
     for (const t of item.tags) {
@@ -273,21 +302,7 @@ function syncCatalogUI() {
   }
   banner.append(strong, span);
 
-  // Map legend (only datasets rendered as polygons on the map)
-  const legend = document.getElementById('map-legend');
-  legend.textContent = '';
-  const entries = isTidal
-    ? [
-        ['grib2', 'Forecast (GRIB2)'],
-        ['utcef', 'Predicted (UTCEF)'],
-      ]
-    : [['routing', 'Routing DB']];
-  for (const [type, label] of entries) {
-    const item = el('div', 'legend-item');
-    const dot = el('span', `dot dot-${type}`);
-    item.append(dot, label);
-    legend.appendChild(item);
-  }
+  renderLegend();
 
   // Updated timestamp
   const updatedEl = document.getElementById('catalog-updated');
@@ -295,6 +310,29 @@ function syncCatalogUI() {
   updatedEl.textContent = generated ? `Updated ${formatShortDate(generated)}` : '';
 
   rebuildTagsForCurrentCatalog();
+}
+
+// Map legend (only datasets rendered as polygons on the map); the water-level
+// entry shows only while its pill is on.
+function renderLegend() {
+  const legend = document.getElementById('map-legend');
+  if (!legend) return;
+  legend.textContent = '';
+  const entries = state.activeCatalog === 'tidal'
+    ? [
+        ['grib2', 'Forecast (GRIB2)'],
+        ['utcef', 'Predicted (UTCEF)'],
+      ]
+    : [['routing', 'Routing DB']];
+  if (state.activeCatalog === 'tidal' && state.activeTypes.has(WATERLEVEL_TYPE)) {
+    entries.splice(1, 0, [WATERLEVEL_TYPE, 'Water level (model datum)']);
+  }
+  for (const [type, label] of entries) {
+    const item = el('div', 'legend-item');
+    const dot = el('span', `dot dot-${type}`);
+    item.append(dot, label);
+    legend.appendChild(item);
+  }
 }
 
 function normalizeRoutingIndex(index) {
@@ -332,9 +370,12 @@ function normalizeTideCurrentIndex(index) {
   for (const s of sources) {
     const files = Array.isArray(s.files) ? s.files : [];
 
-    // Multi-region GRIB2 sources: deduplicate files by region_id so each geographic
-    // forecast area appears as its own selectable polygon on the map.
-    const hasRegionFiles = s.type === 'grib2' && files.some((f) => f.region_id && f.boundary_geometry);
+    // Datum separation grids are plumbing for clients, not datasets to browse
+    if (s.type === 'grib2-datum-separation') continue;
+
+    // Multi-region GRIB2 sources (currents and water level): deduplicate files by
+    // region_id so each geographic forecast area appears as its own selectable polygon.
+    const hasRegionFiles = GRIB2_TYPES.has(s.type) && files.some((f) => f.region_id && f.boundary_geometry);
 
     if (hasRegionFiles) {
       const grouped = new Map();
@@ -350,6 +391,13 @@ function normalizeTideCurrentIndex(index) {
             cycleHours: new Set(),
             fileTypes: new Set(),
             sampleUrl: f.url_template || f.url || null,
+            waterLevel: s.type === WATERLEVEL_TYPE ? {
+              datum: f.vertical_datum ?? s.vertical_datum ?? null,
+              method: f.datum_method ?? s.datum_method ?? null,
+              currentsRawId: f.currents_region_id && s.currents_source_id
+                ? `${s.currents_source_id}/${f.currents_region_id}` : null,
+              conversions: Array.isArray(f.datum_conversions) ? f.datum_conversions : [],
+            } : null,
           });
         }
         const entry = grouped.get(key);
@@ -383,6 +431,7 @@ function normalizeTideCurrentIndex(index) {
           forecastHours: maxForecast,
           cycleHours: cycles.length ? cycles : null,
           fileCount: g.fileTypes.size || 1,
+          waterLevel: g.waterLevel,
         });
       }
     } else {
@@ -427,10 +476,21 @@ function normalizeTideCurrentIndex(index) {
 // Filtering & Rendering
 // --------------------------------------------------------------------------
 
+// Items the current type selection can show at all (the base of "Showing X of Y")
+function itemsInScope(items, activeTypes) {
+  return items.filter((i) => i.type !== WATERLEVEL_TYPE || activeTypes.has(WATERLEVEL_TYPE));
+}
+
+// The type part of the filters: no type selected = "All", which never includes water-level items
+function itemPassesTypeFilter(item) {
+  if (state.activeTypes.size === 0) return item.type !== WATERLEVEL_TYPE;
+  return state.activeTypes.has(item.type);
+}
+
 function itemMatchesFilters(item) {
   const q = state.searchQuery.trim().toLowerCase();
   const isTidal = state.activeCatalog === 'tidal';
-  if (isTidal && state.activeTypes.size > 0 && !state.activeTypes.has(item.type)) return false;
+  if (isTidal && !itemPassesTypeFilter(item)) return false;
   if (state.activeTags.size > 0) {
     for (const t of state.activeTags) {
       if (!item.tags.includes(t)) return false;
@@ -446,13 +506,18 @@ function itemMatchesFilters(item) {
 // Clear filters that would hide a deep-linked dataset, so it is listed and drawn on the map
 function revealItem(item) {
   if (itemMatchesFilters(item)) return;
-  state.activeTypes.clear();
+  if (item.type === WATERLEVEL_TYPE) {
+    // Hidden only because its pill is off: turn it on, keep the other pills
+    state.activeTypes.add(WATERLEVEL_TYPE);
+  } else {
+    state.activeTypes.clear();
+  }
   state.activeTags.clear();
   state.searchQuery = '';
   const searchInput = document.getElementById('search-input');
   if (searchInput) searchInput.value = '';
   syncTypePillUI();
-  renderTagsPopover();
+  rebuildTagsForCurrentCatalog();
 }
 
 function applyFilters({ fitMap = false } = {}) {
@@ -478,14 +543,29 @@ function applyFilters({ fitMap = false } = {}) {
 
   const hasFilters = (isTidal && state.activeTypes.size > 0) || state.activeTags.size > 0 || q.length > 0;
   document.getElementById('clear-filters-btn').hidden = !hasFilters;
+  const total = isTidal ? itemsInScope(sourceItems, state.activeTypes).length : sourceItems.length;
+  const wlCount = isTidal && state.activeTypes.has(WATERLEVEL_TYPE)
+    ? filtered.filter((i) => i.type === WATERLEVEL_TYPE).length : 0;
+  const wlOnly = isTidal && state.activeTypes.size === 1 && state.activeTypes.has(WATERLEVEL_TYPE);
   const noun = isTidal ? 'tidal datasets' : (sourceItems.length === 1 ? 'routing database' : 'routing databases');
-  document.getElementById('results-summary').textContent =
-    `Showing ${filtered.length} of ${sourceItems.length} ${noun}`;
+  let summary;
+  if (wlOnly) {
+    const wlTotal = sourceItems.filter((i) => i.type === WATERLEVEL_TYPE).length;
+    const regions = `water-level region${wlTotal === 1 ? '' : 's'}`;
+    summary = state.activeTags.size > 0 || q.length > 0
+      ? `Showing ${filtered.length} of ${wlTotal} ${regions}`
+      : `Showing ${wlTotal} ${regions}`;
+  } else {
+    const wlSuffix = wlCount > 0 ? ` (incl. ${wlCount} water level)` : '';
+    summary = `Showing ${filtered.length} of ${total} ${noun}${wlSuffix}`;
+  }
+  document.getElementById('results-summary').textContent = summary;
 }
 
 function updateTidalTypeCounts() {
   const items = state.catalogs.tidal.items;
-  const counts = { all: items.length, grib2: 0, utcef: 0, harmonic: 0 };
+  // "All" excludes water level; it has its own count
+  const counts = { all: itemsInScope(items, new Set()).length, grib2: 0, utcef: 0, harmonic: 0, [WATERLEVEL_TYPE]: 0 };
   for (const item of items) {
     if (counts[item.type] !== undefined) counts[item.type]++;
   }
@@ -687,7 +767,7 @@ function handleMapClick(latlng) {
   if (clickMarker) map.removeLayer(clickMarker);
   clickMarker = L.circleMarker([lat, lng], {
     radius: 6,
-    color: getTypeColor('grib2'),
+    color: getTypeColor('grib2'), // neutral marker colour, independent of the types it hits
     weight: 2,
     fillColor: '#ffffff',
     fillOpacity: 0.9,
@@ -998,6 +1078,8 @@ function openDetailModal(item) {
   }
   body.appendChild(grid);
 
+  if (item.waterLevel) body.appendChild(buildDatumBox(item));
+
   if (item.tags.length) {
     const tagRow = el('div', 'tag-row');
     for (const t of item.tags) {
@@ -1011,7 +1093,13 @@ function openDetailModal(item) {
   // Plugin install hint
   const install = el('div', 'install-box');
   const strong = document.createElement('strong');
-  if (item.plugin === 'signalk-routeiq') {
+  if (item.type === WATERLEVEL_TYPE) {
+    strong.textContent = 'Not yet used by SignalK Tidal Currents: ';
+    install.append(
+      strong,
+      'The plugin does not read water-level files yet. Download the .grb2 file and open it in a GRIB-capable app.'
+    );
+  } else if (item.plugin === 'signalk-routeiq') {
     strong.textContent = 'Install in SignalK RouteIQ: ';
     install.append(
       strong,
@@ -1027,11 +1115,17 @@ function openDetailModal(item) {
   body.appendChild(install);
 
   // Other marine apps instructions (tidal datasets only; routing DBs are RouteIQ-only)
-  if (item.type === 'grib2' || item.type === 'harmonic' || item.type === 'utcef') {
+  if (GRIB2_TYPES.has(item.type) || item.type === 'harmonic' || item.type === 'utcef') {
     const other = el('div', 'other-apps-box');
     const oStrong = document.createElement('strong');
 
-    if (item.type === 'grib2') {
+    if (item.type === WATERLEVEL_TYPE) {
+      oStrong.textContent = 'Other GRIB apps: ';
+      other.append(
+        oStrong,
+        'Standard WMO GRIB2 sea surface height (discipline 10, category 3, parameter 1), one message per forecast step (the same steps as the currents of this region, hourly for most models), on the same grid as the currents of this region. Support for this parameter varies by app; the file is a model level, not a chart depth.'
+      );
+    } else if (item.type === 'grib2') {
       oStrong.textContent = 'Use in OpenCPN, qtVlm, XyGrib & other GRIB apps: ';
       other.append(
         oStrong,
@@ -1116,7 +1210,7 @@ function openDetailModal(item) {
     dlLink.href = item.downloadUrl;
     dlLink.target = '_blank';
     dlLink.rel = 'noopener';
-    dlLink.textContent = item.type === 'grib2' ? 'Download .grb2 ⬇' : 'Download data ⬇';
+    dlLink.textContent = GRIB2_TYPES.has(item.type) ? 'Download .grb2 ⬇' : 'Download data ⬇';
     footer.appendChild(dlLink);
   } else if (item.releaseHint) {
     const relLink = el('a', 'btn btn-primary');
@@ -1128,6 +1222,46 @@ function openDetailModal(item) {
   }
 
   openModal('detail');
+}
+
+// Datum, method and the link to the currents of the same region (water-level items)
+function buildDatumBox(item) {
+  const wl = item.waterLevel;
+  const box = el('div', 'datum-box');
+  const head = document.createElement('strong');
+  head.textContent = 'Vertical datum: ';
+  box.append(head, wl.datum ? (DATUM_LABELS[wl.datum] || wl.datum) : 'not stated');
+  box.appendChild(document.createElement('br'));
+  const mHead = document.createElement('strong');
+  mHead.textContent = 'Method: ';
+  box.append(mHead, wl.method ? (DATUM_METHOD_LABELS[wl.method] || wl.method) : 'not stated');
+
+  if (!wl.datum || !CHART_DATUMS.has(wl.datum)) {
+    box.appendChild(document.createElement('br'));
+    const warn = el('span', 'datum-warning');
+    warn.textContent = 'Model level, not chart datum: do not add it to charted depths.';
+    box.appendChild(warn);
+  }
+
+  if (wl.conversions.length) {
+    box.appendChild(document.createElement('br'));
+    const cHead = document.createElement('strong');
+    cHead.textContent = 'Conversions: ';
+    box.append(cHead, wl.conversions.map((c) => `to ${DATUM_LABELS[c.to_datum] || c.to_datum}`).join('; '));
+  }
+
+  const currents = wl.currentsRawId
+    ? state.catalogs.tidal.items.find((i) => i.type === 'grib2' && i.rawId === wl.currentsRawId)
+    : null;
+  if (currents) {
+    box.appendChild(document.createElement('br'));
+    const link = el('button', 'inline-guide-btn');
+    link.type = 'button';
+    link.textContent = 'Currents for this region →';
+    link.addEventListener('click', () => openDetailModal(currents));
+    box.appendChild(link);
+  }
+  return box;
 }
 
 function openGuideModal() {
@@ -1220,6 +1354,7 @@ function bindUI() {
         else state.activeTypes.add(type);
       }
       syncTypePillUI();
+      rebuildTagsForCurrentCatalog();
       applyFilters({ fitMap: true });
     });
   });
@@ -1245,7 +1380,7 @@ function bindUI() {
     state.searchQuery = '';
     searchInput.value = '';
     syncTypePillUI();
-    renderTagsPopover();
+    rebuildTagsForCurrentCatalog();
     applyFilters();
   });
 
@@ -1326,6 +1461,7 @@ function syncTypePillUI() {
     pill.classList.toggle('active', isActive);
     pill.setAttribute('aria-pressed', String(isActive));
   });
+  renderLegend();
 }
 
 function renderTagsPopover() {
@@ -1380,7 +1516,7 @@ function readUrlParams() {
   const types = params.get('type');
   if (types && state.activeCatalog === 'tidal') {
     for (const t of types.split(',')) {
-      if (t === 'grib2' || t === 'utcef' || t === 'harmonic') state.activeTypes.add(t);
+      if (t === 'grib2' || t === 'utcef' || t === 'harmonic' || t === WATERLEVEL_TYPE) state.activeTypes.add(t);
     }
   }
   const tags = params.get('tags');

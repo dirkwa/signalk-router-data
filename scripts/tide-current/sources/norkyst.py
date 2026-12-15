@@ -53,12 +53,22 @@ route never falls into a gap.
 """
 
 import json
+import os
 import sys
 
 # Gate for the catalog entry, same convention as cmems_ibi.PUBLISH_TO_CATALOG:
 # the GRIB2 pipeline can run and upload release assets independently of
 # whether the source is advertised in tide-current-index.json.
 PUBLISH_TO_CATALOG = True
+# Gate for the water-level source (`<id>_waterlevel`). It is emitted only when
+# the currents source is, and only for regions that write a water-level file.
+# Credit line of the water-level source description (the currents description is separate).
+WATERLEVEL_ATTRIBUTION = (
+    "Based on data from the Norwegian Meteorological Institute (MET Norway), licensed CC-BY-4.0; this repackaging is NOT an official MET Norway product and is not endorsed by MET Norway. Not for official navigation.")
+PUBLISH_WATERLEVEL_TO_CATALOG = True
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from catalog_waterlevel import emit  # noqa: E402
 
 GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/download/norkyst-currents-latest"
 
@@ -206,7 +216,9 @@ def main() -> None:
         "files": files_entries,
     }
 
-    json.dump(source, sys.stdout, indent=2)
+    json.dump(emit(source, REGIONS, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG,
+                   WATERLEVEL_ATTRIBUTION),
+              sys.stdout, indent=2)
     print()
 
 
