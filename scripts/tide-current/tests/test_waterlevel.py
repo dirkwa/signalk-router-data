@@ -56,6 +56,47 @@ def test_mask_ponded_pond_dominated_tile_is_dropped():
     assert dropped == 1
 
 
+def test_mask_ponded_ponds_dominate_a_kept_tile():
+    # 40 tidal cells keep the tile (>= min_block_cells), but 216 of the 256
+    # valid cells (84%) are unmasked ponds pinned above the water. A reference
+    # taken from all valid cells would itself be a pond level and keep them.
+    eta, valid = _stack(16)
+    flat = np.zeros(256, dtype=bool)
+    flat[40:] = True
+    pond = flat.reshape(16, 16)
+    eta[:, pond] = 1.2
+    out, dropped = wl.mask_ponded(eta, valid)
+    assert not (out & pond).any()
+    assert out[:, ~pond].all()
+    assert dropped == 0
+
+
+def _falling(n_steps, slack_from=None):
+    """16x16 tidal tile whose level falls 0.2 m/h (and stands still from
+    slack_from on), as a (time, 16, 16) stack."""
+    steps = np.arange(n_steps) if slack_from is None else np.minimum(np.arange(n_steps), slack_from)
+    level = 1.0 - 0.2 * steps
+    return np.tile(level[:, None, None], (1, 16, 16))
+
+
+def test_mask_ponded_drops_stuck_cell_while_tide_moves():
+    eta = _falling(8)
+    eta[3:, 5, 5] = eta[3, 5, 5]  # follows the tide, then sticks at its bed level
+    valid = np.ones(eta.shape, dtype=bool)
+    # max_above_m is huge so only the stagnation rule can act here.
+    out, _ = wl.mask_ponded(eta, valid, max_above_m=5.0)
+    assert out[:4, 5, 5].all()        # still following the tide (t=3 moved 0.2 m in)
+    assert not out[4:, 5, 5].any()    # stuck while the reference falls 0.2 m/h
+    assert out.sum() == valid.sum() - 4
+
+
+def test_mask_ponded_keeps_cells_at_slack_water():
+    eta = _falling(9, slack_from=4)   # falls for 4 h, then the tide stands still
+    valid = np.ones(eta.shape, dtype=bool)
+    out, _ = wl.mask_ponded(eta, valid, max_above_m=5.0)
+    assert out[5:7].all()             # nothing moves, reference nearly still: kept
+
+
 def test_mask_ponded_sparse_tile_is_invalid():
     eta, valid = _stack()
     valid[:, :16, :16] = False

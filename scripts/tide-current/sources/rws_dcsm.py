@@ -81,14 +81,18 @@ BITS_PER_VALUE = 12
 # The reference level comes only from tidal cells (valid at every step, range
 # over the run > min_tidal_range_m), so ponds cannot define it.
 PONDED_FILTER = {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cells": 20,
-                 "min_tidal_range_m": 0.3}
+                 "min_tidal_range_m": 0.3,
+                 # Dry cells that report their bed level once the tide has
+                 # fallen past them: drop a cell that moved < stagnant_m per
+                 # hour while the tile's reference moves > ref_rate_m/h.
+                 "stagnant_m": 0.01, "ref_rate_m": 0.10}
 # Tidal cells are found from the temporal range, which needs a full tide:
 # 13 hourly steps (+0..+12 h) cover one period of ~12.4 h. With fewer steps
 # (e.g. a --forecast-hours 3 smoke run) water level is skipped.
 MIN_WL_STEPS = 13
 
 # After the pond filter, live runs (2026-12-15, 12 h = one full tide) kept
-# 87.3-94.9 % (dcsm_wadden) and 89.2-93.5 % (dcsm_delta) of the currents
+# 87.1-94.6 % (dcsm_wadden) and 89.1-93.3 % (dcsm_delta) of the currents
 # cells, lowest around low water. The generator fails the water-level file if
 # the share drops below this at any hour; 0.75 leaves ~12 points for a deeper
 # spring low, yet still catches a broken mask (e.g. sep mostly missing).

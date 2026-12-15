@@ -50,7 +50,7 @@ def wl_filename(rid: str, vertical_datum: str) -> str:
 
 
 def mask_ponded(eta3d, valid3d, block=16, quantile=20, max_above_m=0.3, min_block_cells=20,
-                min_tidal_range_m=0.3):
+                min_tidal_range_m=0.3, stagnant_m=0.01, ref_rate_m=0.10):
     """Remove stagnant "pond" cells from a (time, row, col) water-level stack.
     Returns (valid3d_out, tiles_dropped).
 
@@ -77,7 +77,21 @@ def mask_ponded(eta3d, valid3d, block=16, quantile=20, max_above_m=0.3, min_bloc
     that every survivor is wet). On the live file the first, per-step
     version of this filter removed 85% of the stuck cells and 4% of the
     truly tidal ones. Non-finite values are never valid and never enter a
-    percentile."""
+    percentile.
+
+    Per-step stagnation rule, on top of the above: a dry cell that reports
+    its bed level once the tide has fallen past it still counts as "tidal"
+    over the run (its range is > min_tidal_range_m) and sits within
+    max_above_m of a falling reference only for a while. At step t such a
+    cell is dropped when it moved less than stagnant_m to each neighbouring
+    step that exists and is valid (|eta_t - eta_t-1| and |eta_t+1 - eta_t|)
+    while the tile's reference moves more than ref_rate_m per hour at that
+    step (mean |change| over the available sides). Real water does not sit
+    still while the water around it moves 10 cm/h; at slack water the
+    reference is still too, so nothing is dropped. Known limit: cells
+    draining slowly (2-7 cm/h, e.g. the Saeftinghe marsh) are not caught;
+    that is left to validation against gauges (#28).
+    """
     eta3d = np.asarray(eta3d, dtype=float)
     ok = np.asarray(valid3d, dtype=bool) & np.isfinite(eta3d)
     out = np.zeros_like(ok)
@@ -93,10 +107,33 @@ def mask_ponded(eta3d, valid3d, block=16, quantile=20, max_above_m=0.3, min_bloc
             if t_tidal.sum() < min_block_cells:
                 dropped += int(ok[sl].any())
                 continue
-            for t in range(ok.shape[0]):
-                t_eta = eta3d[t][sl[1:]]
-                ref = np.percentile(t_eta[t_tidal], quantile)
-                out[t][sl[1:]] = ok[t][sl[1:]] & (t_eta <= ref + max_above_m)
+            t_eta = eta3d[sl]
+            t_ok = ok[sl]
+            ref = np.array([np.percentile(t_eta[t][t_tidal], quantile) for t in range(len(t_eta))])
+            keep = t_ok & (t_eta <= ref[:, None, None] + max_above_m)
+
+            # Stagnation: only the neighbouring steps that exist and are valid count.
+            d = np.abs(np.diff(t_eta, axis=0))
+            d_ok = t_ok[1:] & t_ok[:-1]
+            still_prev = np.ones_like(t_ok)
+            still_next = np.ones_like(t_ok)
+            has_prev = np.zeros_like(t_ok)
+            has_next = np.zeros_like(t_ok)
+            still_prev[1:] = ~d_ok | (d < stagnant_m)
+            has_prev[1:] = d_ok
+            still_next[:-1] = ~d_ok | (d < stagnant_m)
+            has_next[:-1] = d_ok
+            stagnant = (has_prev | has_next) & still_prev & still_next
+            dref = np.abs(np.diff(ref))
+            rate = np.zeros(len(ref))
+            n = np.zeros(len(ref))
+            rate[1:] += dref
+            n[1:] += 1
+            rate[:-1] += dref
+            n[:-1] += 1
+            rate /= np.maximum(n, 1)
+            keep &= ~(stagnant & (rate > ref_rate_m)[:, None, None])
+            out[sl] = keep
     return out, dropped
 
 
