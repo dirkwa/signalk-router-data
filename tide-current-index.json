@@ -1,8 +1,8 @@
 {
-  "catalog_schema_version": "1.0.0",
+  "catalog_schema_version": "1.1.0",
   "version": 1,
-  "generated": "2026-12-15T13:35:05Z",
-  "source_count": 91,
+  "generated": "2026-12-15T23:18:34Z",
+  "source_count": 98,
   "sources": [
     {
       "id": "bsh_currents",
@@ -424,7 +424,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-15T13:34:33Z",
+        "last_checked": "2026-12-15T23:18:34Z",
         "latest_cycle": "2026-12-15T00:00:00Z"
       },
       "files": [
@@ -2707,7 +2707,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-15T13:34:33Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -3123,6 +3123,734 @@
       ]
     },
     {
+      "id": "cmems_bal_waterlevel",
+      "source": "copernicus",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "cmems_bal",
+      "name": "Water Level Forecasts \u2014 Baltic Sea (Copernicus Marine CMEMS BAL)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'cmems_bal' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. Generated using E.U. Copernicus Marine Service Information (https://doi.org/10.48670/moi-00010); this repackaging is NOT an official Copernicus product and is not endorsed by SMHI or Mercator Ocean International.",
+      "contributor": "Copernicus Marine Service / SMHI (Sweden)",
+      "url": "https://data.marine.copernicus.eu/product/BALTICSEA_ANALYSISFORECAST_PHY_003_006/description",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "copernicus",
+        "cmems",
+        "daily",
+        "baltic-sea",
+        "europe",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "Baltic Sea",
+        "bounding_box": {
+          "min_lat": 53.9,
+          "min_lon": 10.3,
+          "max_lat": 65.9,
+          "max_lon": 30.21
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  10.3,
+                  56.3
+                ],
+                [
+                  12.9,
+                  56.3
+                ],
+                [
+                  12.9,
+                  59.2
+                ],
+                [
+                  10.3,
+                  59.2
+                ],
+                [
+                  10.3,
+                  56.3
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  14.5,
+                  54.8
+                ],
+                [
+                  17.0,
+                  54.8
+                ],
+                [
+                  17.0,
+                  57.0
+                ],
+                [
+                  14.5,
+                  57.0
+                ],
+                [
+                  14.5,
+                  54.8
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  14.3,
+                  53.9
+                ],
+                [
+                  21.3,
+                  53.9
+                ],
+                [
+                  21.3,
+                  55.9
+                ],
+                [
+                  14.3,
+                  55.9
+                ],
+                [
+                  14.3,
+                  53.9
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  15.9,
+                  56.0
+                ],
+                [
+                  19.5,
+                  56.0
+                ],
+                [
+                  19.5,
+                  58.9
+                ],
+                [
+                  15.9,
+                  58.9
+                ],
+                [
+                  15.9,
+                  56.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  20.4,
+                  55.8
+                ],
+                [
+                  24.6,
+                  55.8
+                ],
+                [
+                  24.6,
+                  59.3
+                ],
+                [
+                  20.4,
+                  59.3
+                ],
+                [
+                  20.4,
+                  55.8
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  17.3,
+                  58.6
+                ],
+                [
+                  22.6,
+                  58.6
+                ],
+                [
+                  22.6,
+                  60.9
+                ],
+                [
+                  17.3,
+                  60.9
+                ],
+                [
+                  17.3,
+                  58.6
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  22.3,
+                  59.0
+                ],
+                [
+                  30.21,
+                  59.0
+                ],
+                [
+                  30.21,
+                  60.9
+                ],
+                [
+                  22.3,
+                  60.9
+                ],
+                [
+                  22.3,
+                  59.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  16.8,
+                  60.5
+                ],
+                [
+                  22.4,
+                  60.5
+                ],
+                [
+                  22.4,
+                  62.6
+                ],
+                [
+                  16.8,
+                  62.6
+                ],
+                [
+                  16.8,
+                  60.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  16.8,
+                  62.4
+                ],
+                [
+                  24.0,
+                  62.4
+                ],
+                [
+                  24.0,
+                  64.3
+                ],
+                [
+                  16.8,
+                  64.3
+                ],
+                [
+                  16.8,
+                  62.4
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  20.5,
+                  64.1
+                ],
+                [
+                  25.7,
+                  64.1
+                ],
+                [
+                  25.7,
+                  65.9
+                ],
+                [
+                  20.5,
+                  65.9
+                ],
+                [
+                  20.5,
+                  64.1
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 12,
+        "last_checked": "2026-12-15T23:18:34Z"
+      },
+      "files": [
+        {
+          "region_id": "bal_kattegat",
+          "name": "Kattegat & Swedish West Coast (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  10.3,
+                  56.3
+                ],
+                [
+                  12.9,
+                  56.3
+                ],
+                [
+                  12.9,
+                  59.2
+                ],
+                [
+                  10.3,
+                  59.2
+                ],
+                [
+                  10.3,
+                  56.3
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_kattegat_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_kattegat",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_hano_bornholm",
+          "name": "Han\u00f6 Bay, Bornholm & Southern Sweden (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  14.5,
+                  54.8
+                ],
+                [
+                  17.0,
+                  54.8
+                ],
+                [
+                  17.0,
+                  57.0
+                ],
+                [
+                  14.5,
+                  57.0
+                ],
+                [
+                  14.5,
+                  54.8
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_hano_bornholm_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_hano_bornholm",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_poland_lithuania",
+          "name": "Polish, Kaliningrad & Lithuanian Coast (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  14.3,
+                  53.9
+                ],
+                [
+                  21.3,
+                  53.9
+                ],
+                [
+                  21.3,
+                  55.9
+                ],
+                [
+                  14.3,
+                  55.9
+                ],
+                [
+                  14.3,
+                  53.9
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_poland_lithuania_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_poland_lithuania",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_kalmar_gotland",
+          "name": "Kalmar Sound, \u00d6land & Gotland (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  15.9,
+                  56.0
+                ],
+                [
+                  19.5,
+                  56.0
+                ],
+                [
+                  19.5,
+                  58.9
+                ],
+                [
+                  15.9,
+                  58.9
+                ],
+                [
+                  15.9,
+                  56.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_kalmar_gotland_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_kalmar_gotland",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_riga_estonia",
+          "name": "Gulf of Riga, Latvia & West Estonia (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  20.4,
+                  55.8
+                ],
+                [
+                  24.6,
+                  55.8
+                ],
+                [
+                  24.6,
+                  59.3
+                ],
+                [
+                  20.4,
+                  59.3
+                ],
+                [
+                  20.4,
+                  55.8
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_riga_estonia_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_riga_estonia",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_stockholm_aland",
+          "name": "Stockholm Archipelago, \u00c5land & Archipelago Sea (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  17.3,
+                  58.6
+                ],
+                [
+                  22.6,
+                  58.6
+                ],
+                [
+                  22.6,
+                  60.9
+                ],
+                [
+                  17.3,
+                  60.9
+                ],
+                [
+                  17.3,
+                  58.6
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_stockholm_aland_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_stockholm_aland",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_gulf_of_finland",
+          "name": "Gulf of Finland (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  22.3,
+                  59.0
+                ],
+                [
+                  30.21,
+                  59.0
+                ],
+                [
+                  30.21,
+                  60.9
+                ],
+                [
+                  22.3,
+                  60.9
+                ],
+                [
+                  22.3,
+                  59.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_gulf_of_finland_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_gulf_of_finland",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_bothnian_sea",
+          "name": "Bothnian Sea (south) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  16.8,
+                  60.5
+                ],
+                [
+                  22.4,
+                  60.5
+                ],
+                [
+                  22.4,
+                  62.6
+                ],
+                [
+                  16.8,
+                  62.6
+                ],
+                [
+                  16.8,
+                  60.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_bothnian_sea_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_bothnian_sea",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_high_coast_kvarken",
+          "name": "High Coast & Kvarken (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  16.8,
+                  62.4
+                ],
+                [
+                  24.0,
+                  62.4
+                ],
+                [
+                  24.0,
+                  64.3
+                ],
+                [
+                  16.8,
+                  64.3
+                ],
+                [
+                  16.8,
+                  62.4
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_high_coast_kvarken_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_high_coast_kvarken",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "bal_bothnian_bay",
+          "name": "Bothnian Bay (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  20.5,
+                  64.1
+                ],
+                [
+                  25.7,
+                  64.1
+                ],
+                [
+                  25.7,
+                  65.9
+                ],
+                [
+                  20.5,
+                  65.9
+                ],
+                [
+                  20.5,
+                  64.1
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/bal-currents-latest/bal_bothnian_bay_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "09",
+            "21"
+          ],
+          "currents_region_id": "bal_bothnian_bay",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
+    },
+    {
       "id": "cmems_ibi",
       "source": "copernicus",
       "type": "grib2",
@@ -3254,7 +3982,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-15T13:34:33Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -3418,6 +4146,321 @@
           ]
         }
       ]
+    },
+    {
+      "id": "cmems_ibi_waterlevel",
+      "source": "copernicus",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "cmems_ibi",
+      "name": "Water Level Forecasts \u2014 Iberia/Biscay/Gibraltar (Copernicus Marine CMEMS IBI)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'cmems_ibi' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. Generated using E.U. Copernicus Marine Service Information (https://doi.org/10.48670/moi-00027); this repackaging is NOT an official Copernicus product and is not endorsed by Mercator Ocean International.",
+      "contributor": "Copernicus Marine Service / Mercator Ocean International",
+      "url": "https://data.marine.copernicus.eu/product/IBI_ANALYSISFORECAST_PHY_005_001/description",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "copernicus",
+        "cmems",
+        "daily",
+        "europe",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "NE Atlantic \u2014 Bay of Biscay, Iberian Peninsula, Gibraltar Strait",
+        "bounding_box": {
+          "min_lat": 35.75,
+          "min_lon": -9.6,
+          "max_lat": 47.0,
+          "max_lon": -1.0
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  -9.5,
+                  41.5
+                ],
+                [
+                  -8.0,
+                  41.5
+                ],
+                [
+                  -8.0,
+                  43.7
+                ],
+                [
+                  -9.5,
+                  43.7
+                ],
+                [
+                  -9.5,
+                  41.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -4.5,
+                  43.0
+                ],
+                [
+                  -1.0,
+                  43.0
+                ],
+                [
+                  -1.0,
+                  47.0
+                ],
+                [
+                  -4.5,
+                  47.0
+                ],
+                [
+                  -4.5,
+                  43.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -9.6,
+                  36.9
+                ],
+                [
+                  -6.7,
+                  36.9
+                ],
+                [
+                  -6.7,
+                  41.7
+                ],
+                [
+                  -9.6,
+                  41.7
+                ],
+                [
+                  -9.6,
+                  36.9
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -7.6,
+                  35.75
+                ],
+                [
+                  -5.3,
+                  35.75
+                ],
+                [
+                  -5.3,
+                  37.3
+                ],
+                [
+                  -7.6,
+                  37.3
+                ],
+                [
+                  -7.6,
+                  35.75
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 24,
+        "last_checked": "2026-12-15T23:18:34Z"
+      },
+      "files": [
+        {
+          "region_id": "ibi_galicia",
+          "name": "NW Iberia / Galicia (Rias Baixas) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -9.5,
+                  41.5
+                ],
+                [
+                  -8.0,
+                  41.5
+                ],
+                [
+                  -8.0,
+                  43.7
+                ],
+                [
+                  -9.5,
+                  43.7
+                ],
+                [
+                  -9.5,
+                  41.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ibi-currents-latest/ibi_galicia_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "15"
+          ],
+          "currents_region_id": "ibi_galicia",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ibi_biscay",
+          "name": "Bay of Biscay (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -4.5,
+                  43.0
+                ],
+                [
+                  -1.0,
+                  43.0
+                ],
+                [
+                  -1.0,
+                  47.0
+                ],
+                [
+                  -4.5,
+                  47.0
+                ],
+                [
+                  -4.5,
+                  43.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ibi-currents-latest/ibi_biscay_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "15"
+          ],
+          "currents_region_id": "ibi_biscay",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ibi_portugal",
+          "name": "Portugal (Atlantic Coast & Algarve) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -9.6,
+                  36.9
+                ],
+                [
+                  -6.7,
+                  36.9
+                ],
+                [
+                  -6.7,
+                  41.7
+                ],
+                [
+                  -9.6,
+                  41.7
+                ],
+                [
+                  -9.6,
+                  36.9
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ibi-currents-latest/ibi_portugal_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "15"
+          ],
+          "currents_region_id": "ibi_portugal",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ibi_gulf_of_cadiz",
+          "name": "Gulf of Cadiz & Gibraltar Strait (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -7.6,
+                  35.75
+                ],
+                [
+                  -5.3,
+                  35.75
+                ],
+                [
+                  -5.3,
+                  37.3
+                ],
+                [
+                  -7.6,
+                  37.3
+                ],
+                [
+                  -7.6,
+                  35.75
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ibi-currents-latest/ibi_gulf_of_cadiz_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "15"
+          ],
+          "currents_region_id": "ibi_gulf_of_cadiz",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
     },
     {
       "id": "cmems_med",
@@ -3696,7 +4739,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-15T13:34:33Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -4102,6 +5145,724 @@
       ]
     },
     {
+      "id": "cmems_med_waterlevel",
+      "source": "copernicus",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "cmems_med",
+      "name": "Water Level Forecasts \u2014 Mediterranean Sea (Copernicus Marine CMEMS MED)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'cmems_med' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. Generated using E.U. Copernicus Marine Service Information (https://doi.org/10.48670/mds-00359); this repackaging is NOT an official Copernicus product and is not endorsed by CMCC or Mercator Ocean International.",
+      "contributor": "Copernicus Marine Service / CMCC (Italy)",
+      "url": "https://data.marine.copernicus.eu/product/MEDSEA_ANALYSISFORECAST_PHY_006_013/description",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "copernicus",
+        "cmems",
+        "daily",
+        "mediterranean",
+        "europe",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "Mediterranean Sea",
+        "bounding_box": {
+          "min_lat": 34.0,
+          "min_lon": -5.5,
+          "max_lat": 45.9,
+          "max_lon": 36.2
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  -5.5,
+                  35.7
+                ],
+                [
+                  -1.0,
+                  35.7
+                ],
+                [
+                  -1.0,
+                  37.0
+                ],
+                [
+                  -5.5,
+                  37.0
+                ],
+                [
+                  -5.5,
+                  35.7
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -1.3,
+                  36.8
+                ],
+                [
+                  4.5,
+                  36.8
+                ],
+                [
+                  4.5,
+                  42.5
+                ],
+                [
+                  -1.3,
+                  42.5
+                ],
+                [
+                  -1.3,
+                  36.8
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  3.0,
+                  41.0
+                ],
+                [
+                  9.5,
+                  41.0
+                ],
+                [
+                  9.5,
+                  44.0
+                ],
+                [
+                  3.0,
+                  44.0
+                ],
+                [
+                  3.0,
+                  41.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  8.0,
+                  42.0
+                ],
+                [
+                  11.0,
+                  42.0
+                ],
+                [
+                  11.0,
+                  44.5
+                ],
+                [
+                  8.0,
+                  44.5
+                ],
+                [
+                  8.0,
+                  42.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  8.0,
+                  38.0
+                ],
+                [
+                  15.0,
+                  38.0
+                ],
+                [
+                  15.0,
+                  43.0
+                ],
+                [
+                  8.0,
+                  43.0
+                ],
+                [
+                  8.0,
+                  38.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  10.5,
+                  35.5
+                ],
+                [
+                  16.0,
+                  35.5
+                ],
+                [
+                  16.0,
+                  38.5
+                ],
+                [
+                  10.5,
+                  38.5
+                ],
+                [
+                  10.5,
+                  35.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  12.0,
+                  39.5
+                ],
+                [
+                  20.0,
+                  39.5
+                ],
+                [
+                  20.0,
+                  45.9
+                ],
+                [
+                  12.0,
+                  45.9
+                ],
+                [
+                  12.0,
+                  39.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  15.5,
+                  36.0
+                ],
+                [
+                  22.3,
+                  36.0
+                ],
+                [
+                  22.3,
+                  40.0
+                ],
+                [
+                  15.5,
+                  40.0
+                ],
+                [
+                  15.5,
+                  36.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  21.8,
+                  34.5
+                ],
+                [
+                  28.5,
+                  34.5
+                ],
+                [
+                  28.5,
+                  41.0
+                ],
+                [
+                  21.8,
+                  41.0
+                ],
+                [
+                  21.8,
+                  34.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  26.0,
+                  34.0
+                ],
+                [
+                  36.2,
+                  34.0
+                ],
+                [
+                  36.2,
+                  40.5
+                ],
+                [
+                  26.0,
+                  40.5
+                ],
+                [
+                  26.0,
+                  34.0
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 24,
+        "last_checked": "2026-12-15T23:18:34Z"
+      },
+      "files": [
+        {
+          "region_id": "med_alboran",
+          "name": "Alboran Sea & Costa del Sol (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -5.5,
+                  35.7
+                ],
+                [
+                  -1.0,
+                  35.7
+                ],
+                [
+                  -1.0,
+                  37.0
+                ],
+                [
+                  -5.5,
+                  37.0
+                ],
+                [
+                  -5.5,
+                  35.7
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_alboran_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_alboran",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_balearics_costa",
+          "name": "Balearics, Costa Blanca & Costa Brava (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -1.3,
+                  36.8
+                ],
+                [
+                  4.5,
+                  36.8
+                ],
+                [
+                  4.5,
+                  42.5
+                ],
+                [
+                  -1.3,
+                  42.5
+                ],
+                [
+                  -1.3,
+                  36.8
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_balearics_costa_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_balearics_costa",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_gulf_lion",
+          "name": "Gulf of Lion & French Riviera (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  3.0,
+                  41.0
+                ],
+                [
+                  9.5,
+                  41.0
+                ],
+                [
+                  9.5,
+                  44.0
+                ],
+                [
+                  3.0,
+                  44.0
+                ],
+                [
+                  3.0,
+                  41.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_gulf_lion_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_gulf_lion",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_liguria_nw_italy",
+          "name": "Liguria & NW Italy (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  8.0,
+                  42.0
+                ],
+                [
+                  11.0,
+                  42.0
+                ],
+                [
+                  11.0,
+                  44.5
+                ],
+                [
+                  8.0,
+                  44.5
+                ],
+                [
+                  8.0,
+                  42.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_liguria_nw_italy_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_liguria_nw_italy",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_tyrrhenian",
+          "name": "Tyrrhenian Sea (Sardinia, Corsica & Naples) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  8.0,
+                  38.0
+                ],
+                [
+                  15.0,
+                  38.0
+                ],
+                [
+                  15.0,
+                  43.0
+                ],
+                [
+                  8.0,
+                  43.0
+                ],
+                [
+                  8.0,
+                  38.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_tyrrhenian_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_tyrrhenian",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_sicily_malta",
+          "name": "Sicily & Malta (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  10.5,
+                  35.5
+                ],
+                [
+                  16.0,
+                  35.5
+                ],
+                [
+                  16.0,
+                  38.5
+                ],
+                [
+                  10.5,
+                  38.5
+                ],
+                [
+                  10.5,
+                  35.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_sicily_malta_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_sicily_malta",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_adriatic",
+          "name": "Adriatic Sea (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  12.0,
+                  39.5
+                ],
+                [
+                  20.0,
+                  39.5
+                ],
+                [
+                  20.0,
+                  45.9
+                ],
+                [
+                  12.0,
+                  45.9
+                ],
+                [
+                  12.0,
+                  39.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_adriatic_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_adriatic",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_ionian",
+          "name": "Ionian Sea (Western Greece & Puglia) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  15.5,
+                  36.0
+                ],
+                [
+                  22.3,
+                  36.0
+                ],
+                [
+                  22.3,
+                  40.0
+                ],
+                [
+                  15.5,
+                  40.0
+                ],
+                [
+                  15.5,
+                  36.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_ionian_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_ionian",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_aegean",
+          "name": "Aegean Sea (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  21.8,
+                  34.5
+                ],
+                [
+                  28.5,
+                  34.5
+                ],
+                [
+                  28.5,
+                  41.0
+                ],
+                [
+                  21.8,
+                  41.0
+                ],
+                [
+                  21.8,
+                  34.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_aegean_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_aegean",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "med_turkey_east",
+          "name": "Turkish Coast & Eastern Mediterranean (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  26.0,
+                  34.0
+                ],
+                [
+                  36.2,
+                  34.0
+                ],
+                [
+                  36.2,
+                  40.5
+                ],
+                [
+                  26.0,
+                  40.5
+                ],
+                [
+                  26.0,
+                  34.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/med-currents-latest/med_turkey_east_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "17"
+          ],
+          "currents_region_id": "med_turkey_east",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
+    },
+    {
       "id": "cmems_nws",
       "source": "copernicus",
       "type": "grib2",
@@ -4425,7 +6186,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-15T13:34:33Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -4911,6 +6672,857 @@
       ]
     },
     {
+      "id": "cmems_nws_waterlevel",
+      "source": "copernicus",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "cmems_nws",
+      "name": "Water Level Forecasts \u2014 UK, Ireland & English Channel (Copernicus Marine CMEMS NWS)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'cmems_nws' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. Generated using E.U. Copernicus Marine Service Information (https://doi.org/10.48670/moi-00054); this repackaging is NOT an official Copernicus product and is not endorsed by the Met Office or Mercator Ocean International.",
+      "contributor": "Copernicus Marine Service / Met Office (UK) / NWS-MFC",
+      "url": "https://data.marine.copernicus.eu/product/NWSHELF_ANALYSISFORECAST_PHY_004_013/description",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "copernicus",
+        "cmems",
+        "daily",
+        "europe",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "NW European Shelf \u2014 UK, Ireland, English Channel",
+        "bounding_box": {
+          "min_lat": 48.3,
+          "min_lon": -11.2,
+          "max_lat": 61.0,
+          "max_lon": 2.2
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  -5.5,
+                  48.3
+                ],
+                [
+                  -2.8,
+                  48.3
+                ],
+                [
+                  -2.8,
+                  51.3
+                ],
+                [
+                  -5.5,
+                  51.3
+                ],
+                [
+                  -5.5,
+                  48.3
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -3.0,
+                  49.5
+                ],
+                [
+                  -0.8,
+                  49.5
+                ],
+                [
+                  -0.8,
+                  51.3
+                ],
+                [
+                  -3.0,
+                  51.3
+                ],
+                [
+                  -3.0,
+                  49.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -1.0,
+                  49.5
+                ],
+                [
+                  2.0,
+                  49.5
+                ],
+                [
+                  2.0,
+                  51.3
+                ],
+                [
+                  -1.0,
+                  51.3
+                ],
+                [
+                  -1.0,
+                  49.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -6.5,
+                  51.1
+                ],
+                [
+                  -2.5,
+                  51.1
+                ],
+                [
+                  -2.5,
+                  55.5
+                ],
+                [
+                  -6.5,
+                  55.5
+                ],
+                [
+                  -6.5,
+                  51.1
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -11.2,
+                  51.0
+                ],
+                [
+                  -6.3,
+                  51.0
+                ],
+                [
+                  -6.3,
+                  53.2
+                ],
+                [
+                  -11.2,
+                  53.2
+                ],
+                [
+                  -11.2,
+                  51.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -11.2,
+                  53.2
+                ],
+                [
+                  -6.3,
+                  53.2
+                ],
+                [
+                  -6.3,
+                  55.5
+                ],
+                [
+                  -11.2,
+                  55.5
+                ],
+                [
+                  -11.2,
+                  53.2
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -8.0,
+                  54.9
+                ],
+                [
+                  -4.3,
+                  54.9
+                ],
+                [
+                  -4.3,
+                  57.2
+                ],
+                [
+                  -8.0,
+                  57.2
+                ],
+                [
+                  -8.0,
+                  54.9
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -8.0,
+                  57.0
+                ],
+                [
+                  -4.3,
+                  57.0
+                ],
+                [
+                  -4.3,
+                  59.5
+                ],
+                [
+                  -8.0,
+                  59.5
+                ],
+                [
+                  -8.0,
+                  57.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -2.2,
+                  51.0
+                ],
+                [
+                  2.2,
+                  51.0
+                ],
+                [
+                  2.2,
+                  53.3
+                ],
+                [
+                  -2.2,
+                  53.3
+                ],
+                [
+                  -2.2,
+                  51.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -2.2,
+                  53.1
+                ],
+                [
+                  0.3,
+                  53.1
+                ],
+                [
+                  0.3,
+                  56.0
+                ],
+                [
+                  -2.2,
+                  56.0
+                ],
+                [
+                  -2.2,
+                  53.1
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -2.5,
+                  55.8
+                ],
+                [
+                  0.3,
+                  55.8
+                ],
+                [
+                  0.3,
+                  59.0
+                ],
+                [
+                  -2.5,
+                  59.0
+                ],
+                [
+                  -2.5,
+                  55.8
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -4.5,
+                  58.3
+                ],
+                [
+                  -0.5,
+                  58.3
+                ],
+                [
+                  -0.5,
+                  61.0
+                ],
+                [
+                  -4.5,
+                  61.0
+                ],
+                [
+                  -4.5,
+                  58.3
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 24,
+        "last_checked": "2026-12-15T23:18:34Z"
+      },
+      "files": [
+        {
+          "region_id": "nws_west_channel",
+          "name": "Western Channel & Scillies (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -5.5,
+                  48.3
+                ],
+                [
+                  -2.8,
+                  48.3
+                ],
+                [
+                  -2.8,
+                  51.3
+                ],
+                [
+                  -5.5,
+                  51.3
+                ],
+                [
+                  -5.5,
+                  48.3
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_west_channel_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_west_channel",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_solent",
+          "name": "Solent & Central Channel (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -3.0,
+                  49.5
+                ],
+                [
+                  -0.8,
+                  49.5
+                ],
+                [
+                  -0.8,
+                  51.3
+                ],
+                [
+                  -3.0,
+                  51.3
+                ],
+                [
+                  -3.0,
+                  49.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_solent_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_solent",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_dover_strait",
+          "name": "Dover Strait & Eastern Channel (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -1.0,
+                  49.5
+                ],
+                [
+                  2.0,
+                  49.5
+                ],
+                [
+                  2.0,
+                  51.3
+                ],
+                [
+                  -1.0,
+                  51.3
+                ],
+                [
+                  -1.0,
+                  49.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_dover_strait_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_dover_strait",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_irish_sea",
+          "name": "Irish Sea, Bristol Channel & North Channel (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -6.5,
+                  51.1
+                ],
+                [
+                  -2.5,
+                  51.1
+                ],
+                [
+                  -2.5,
+                  55.5
+                ],
+                [
+                  -6.5,
+                  55.5
+                ],
+                [
+                  -6.5,
+                  51.1
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_irish_sea_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_irish_sea",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_ireland_south",
+          "name": "South Ireland (Cork, Kerry & Shannon) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -11.2,
+                  51.0
+                ],
+                [
+                  -6.3,
+                  51.0
+                ],
+                [
+                  -6.3,
+                  53.2
+                ],
+                [
+                  -11.2,
+                  53.2
+                ],
+                [
+                  -11.2,
+                  51.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_ireland_south_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_ireland_south",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_ireland_north",
+          "name": "West & Northwest Ireland (Galway & Donegal) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -11.2,
+                  53.2
+                ],
+                [
+                  -6.3,
+                  53.2
+                ],
+                [
+                  -6.3,
+                  55.5
+                ],
+                [
+                  -11.2,
+                  55.5
+                ],
+                [
+                  -11.2,
+                  53.2
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_ireland_north_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_ireland_north",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_scotland_clyde",
+          "name": "Firth of Clyde & Southern Hebrides (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -8.0,
+                  54.9
+                ],
+                [
+                  -4.3,
+                  54.9
+                ],
+                [
+                  -4.3,
+                  57.2
+                ],
+                [
+                  -8.0,
+                  57.2
+                ],
+                [
+                  -8.0,
+                  54.9
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_scotland_clyde_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_scotland_clyde",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_scotland_north",
+          "name": "Northern Hebrides & NW Scotland (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -8.0,
+                  57.0
+                ],
+                [
+                  -4.3,
+                  57.0
+                ],
+                [
+                  -4.3,
+                  59.5
+                ],
+                [
+                  -8.0,
+                  59.5
+                ],
+                [
+                  -8.0,
+                  57.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_scotland_north_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_scotland_north",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_uk_thames",
+          "name": "Thames Estuary & East Anglia (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -2.2,
+                  51.0
+                ],
+                [
+                  2.2,
+                  51.0
+                ],
+                [
+                  2.2,
+                  53.3
+                ],
+                [
+                  -2.2,
+                  53.3
+                ],
+                [
+                  -2.2,
+                  51.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_uk_thames_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_uk_thames",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_uk_ne_england",
+          "name": "NE England (Humber to Northumberland) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -2.2,
+                  53.1
+                ],
+                [
+                  0.3,
+                  53.1
+                ],
+                [
+                  0.3,
+                  56.0
+                ],
+                [
+                  -2.2,
+                  56.0
+                ],
+                [
+                  -2.2,
+                  53.1
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_uk_ne_england_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_uk_ne_england",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_uk_scotland_e",
+          "name": "East Scotland & Firth of Forth (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -2.5,
+                  55.8
+                ],
+                [
+                  0.3,
+                  55.8
+                ],
+                [
+                  0.3,
+                  59.0
+                ],
+                [
+                  -2.5,
+                  59.0
+                ],
+                [
+                  -2.5,
+                  55.8
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_uk_scotland_e_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_uk_scotland_e",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nws_orkney_shetland",
+          "name": "Orkney, Shetland & Pentland Firth (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -4.5,
+                  58.3
+                ],
+                [
+                  -0.5,
+                  58.3
+                ],
+                [
+                  -0.5,
+                  61.0
+                ],
+                [
+                  -4.5,
+                  61.0
+                ],
+                [
+                  -4.5,
+                  58.3
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/nws-currents-latest/nws_orkney_shetland_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "13"
+          ],
+          "currents_region_id": "nws_orkney_shetland",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
+    },
+    {
       "id": "eccc_ciops",
       "source": "eccc",
       "type": "grib2",
@@ -5161,7 +7773,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-15T13:34:33Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -5554,6 +8166,682 @@
       ]
     },
     {
+      "id": "eccc_ciops_waterlevel",
+      "source": "eccc",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "eccc_ciops",
+      "name": "Water Level Forecasts \u2014 Canada (ECCC CIOPS)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'eccc_ciops' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada (https://eccc-msc.github.io/open-data/licence/readme_en/). This repackaging is NOT an official ECCC product and is not endorsed by ECCC. Not for navigation.",
+      "contributor": "Environment and Climate Change Canada (Meteorological Service of Canada)",
+      "url": "https://eccc-msc.github.io/open-data/msc-data/nwp_ciops/readme_ciops_en/",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "eccc",
+        "canada",
+        "north-america",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "Canada \u2014 British Columbia and Atlantic coasts",
+        "bounding_box": {
+          "min_lat": 43.3,
+          "min_lon": -134.5,
+          "max_lat": 55.0,
+          "max_lon": -52.5
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  -123.9,
+                  48.2
+                ],
+                [
+                  -122.7,
+                  48.2
+                ],
+                [
+                  -122.7,
+                  49.22
+                ],
+                [
+                  -123.9,
+                  49.22
+                ],
+                [
+                  -123.9,
+                  48.2
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -125.6,
+                  49.9
+                ],
+                [
+                  -124.6,
+                  49.9
+                ],
+                [
+                  -124.6,
+                  50.6
+                ],
+                [
+                  -125.6,
+                  50.6
+                ],
+                [
+                  -125.6,
+                  49.9
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -132.5,
+                  51.0
+                ],
+                [
+                  -127.5,
+                  51.0
+                ],
+                [
+                  -127.5,
+                  53.3
+                ],
+                [
+                  -132.5,
+                  53.3
+                ],
+                [
+                  -132.5,
+                  51.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -134.5,
+                  53.0
+                ],
+                [
+                  -129.0,
+                  53.0
+                ],
+                [
+                  -129.0,
+                  55.0
+                ],
+                [
+                  -134.5,
+                  55.0
+                ],
+                [
+                  -134.5,
+                  53.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -67.3,
+                  44.2
+                ],
+                [
+                  -63.3,
+                  44.2
+                ],
+                [
+                  -63.3,
+                  45.9
+                ],
+                [
+                  -67.3,
+                  45.9
+                ],
+                [
+                  -67.3,
+                  44.2
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -66.4,
+                  43.3
+                ],
+                [
+                  -59.6,
+                  43.3
+                ],
+                [
+                  -59.6,
+                  46.3
+                ],
+                [
+                  -66.4,
+                  46.3
+                ],
+                [
+                  -66.4,
+                  43.3
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -66.0,
+                  45.6
+                ],
+                [
+                  -60.0,
+                  45.6
+                ],
+                [
+                  -60.0,
+                  48.6
+                ],
+                [
+                  -66.0,
+                  48.6
+                ],
+                [
+                  -66.0,
+                  45.6
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -71.3,
+                  47.0
+                ],
+                [
+                  -64.0,
+                  47.0
+                ],
+                [
+                  -64.0,
+                  50.3
+                ],
+                [
+                  -71.3,
+                  50.3
+                ],
+                [
+                  -71.3,
+                  47.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -59.6,
+                  46.5
+                ],
+                [
+                  -52.5,
+                  46.5
+                ],
+                [
+                  -52.5,
+                  52.0
+                ],
+                [
+                  -59.6,
+                  52.0
+                ],
+                [
+                  -59.6,
+                  46.5
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 12,
+        "last_checked": "2026-12-15T23:18:34Z"
+      },
+      "files": [
+        {
+          "region_id": "ciops_gulf_islands",
+          "name": "Gulf Islands, Haro Strait & Victoria (500 m) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -123.9,
+                  48.2
+                ],
+                [
+                  -122.7,
+                  48.2
+                ],
+                [
+                  -122.7,
+                  49.22
+                ],
+                [
+                  -123.9,
+                  49.22
+                ],
+                [
+                  -123.9,
+                  48.2
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_gulf_islands_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_gulf_islands",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_discovery_islands",
+          "name": "Discovery Islands & Seymour Narrows (500 m) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -125.6,
+                  49.9
+                ],
+                [
+                  -124.6,
+                  49.9
+                ],
+                [
+                  -124.6,
+                  50.6
+                ],
+                [
+                  -125.6,
+                  50.6
+                ],
+                [
+                  -125.6,
+                  49.9
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_discovery_islands_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_discovery_islands",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_bc_central_coast",
+          "name": "BC Central Coast & Haida Gwaii South (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -132.5,
+                  51.0
+                ],
+                [
+                  -127.5,
+                  51.0
+                ],
+                [
+                  -127.5,
+                  53.3
+                ],
+                [
+                  -132.5,
+                  53.3
+                ],
+                [
+                  -132.5,
+                  51.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_bc_central_coast_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_bc_central_coast",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_bc_north_coast",
+          "name": "BC North Coast, Hecate Strait & Dixon Entrance (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -134.5,
+                  53.0
+                ],
+                [
+                  -129.0,
+                  53.0
+                ],
+                [
+                  -129.0,
+                  55.0
+                ],
+                [
+                  -134.5,
+                  55.0
+                ],
+                [
+                  -134.5,
+                  53.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_bc_north_coast_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_bc_north_coast",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_bay_of_fundy",
+          "name": "Bay of Fundy (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -67.3,
+                  44.2
+                ],
+                [
+                  -63.3,
+                  44.2
+                ],
+                [
+                  -63.3,
+                  45.9
+                ],
+                [
+                  -67.3,
+                  45.9
+                ],
+                [
+                  -67.3,
+                  44.2
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_bay_of_fundy_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_bay_of_fundy",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_nova_scotia",
+          "name": "Nova Scotia Atlantic Coast & Cape Breton (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -66.4,
+                  43.3
+                ],
+                [
+                  -59.6,
+                  43.3
+                ],
+                [
+                  -59.6,
+                  46.3
+                ],
+                [
+                  -66.4,
+                  46.3
+                ],
+                [
+                  -66.4,
+                  43.3
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_nova_scotia_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_nova_scotia",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_gulf_st_lawrence",
+          "name": "Southern Gulf of St. Lawrence (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -66.0,
+                  45.6
+                ],
+                [
+                  -60.0,
+                  45.6
+                ],
+                [
+                  -60.0,
+                  48.6
+                ],
+                [
+                  -66.0,
+                  48.6
+                ],
+                [
+                  -66.0,
+                  45.6
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_gulf_st_lawrence_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_gulf_st_lawrence",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_st_lawrence_estuary",
+          "name": "St. Lawrence Estuary & Gaspe (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -71.3,
+                  47.0
+                ],
+                [
+                  -64.0,
+                  47.0
+                ],
+                [
+                  -64.0,
+                  50.3
+                ],
+                [
+                  -71.3,
+                  50.3
+                ],
+                [
+                  -71.3,
+                  47.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_st_lawrence_estuary_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_st_lawrence_estuary",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciops_newfoundland",
+          "name": "Newfoundland & Strait of Belle Isle (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -59.6,
+                  46.5
+                ],
+                [
+                  -52.5,
+                  46.5
+                ],
+                [
+                  -52.5,
+                  52.0
+                ],
+                [
+                  -59.6,
+                  52.0
+                ],
+                [
+                  -59.6,
+                  46.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest/ciops_newfoundland_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "01",
+            "07",
+            "13",
+            "19"
+          ],
+          "currents_region_id": "ciops_newfoundland",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
+    },
+    {
       "id": "norkyst",
       "source": "met_norway",
       "type": "grib2",
@@ -5686,7 +8974,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-15T13:34:33Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -5850,6 +9138,322 @@
           ]
         }
       ]
+    },
+    {
+      "id": "norkyst_waterlevel",
+      "source": "met_norway",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "norkyst",
+      "name": "Water Level Forecasts \u2014 Norwegian Coast (MET Norway NorKyst v3)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'norkyst' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. Based on data from the Norwegian Meteorological Institute (MET Norway), licensed CC-BY-4.0; this repackaging is NOT an official MET Norway product and is not endorsed by MET Norway. Not for official navigation.",
+      "contributor": "Norwegian Meteorological Institute (MET Norway)",
+      "url": "https://thredds.met.no/thredds/catalog/fou-hi/norkystv3.html?dataset=norkystv3_800m_m00_be",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "met-norway",
+        "norkyst",
+        "daily",
+        "europe",
+        "norway",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "Norway \u2014 Skagerrak to Finnmark",
+        "bounding_box": {
+          "min_lat": 57.8,
+          "min_lon": 4.0,
+          "max_lat": 71.5,
+          "max_lon": 31.5
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  5.5,
+                  57.8
+                ],
+                [
+                  11.5,
+                  57.8
+                ],
+                [
+                  11.5,
+                  60.2
+                ],
+                [
+                  5.5,
+                  60.2
+                ],
+                [
+                  5.5,
+                  57.8
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  4.0,
+                  58.8
+                ],
+                [
+                  11.0,
+                  58.8
+                ],
+                [
+                  11.0,
+                  64.0
+                ],
+                [
+                  4.0,
+                  64.0
+                ],
+                [
+                  4.0,
+                  58.8
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  9.5,
+                  63.7
+                ],
+                [
+                  17.0,
+                  63.7
+                ],
+                [
+                  17.0,
+                  68.0
+                ],
+                [
+                  9.5,
+                  68.0
+                ],
+                [
+                  9.5,
+                  63.7
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  12.0,
+                  67.5
+                ],
+                [
+                  31.5,
+                  67.5
+                ],
+                [
+                  31.5,
+                  71.5
+                ],
+                [
+                  12.0,
+                  71.5
+                ],
+                [
+                  12.0,
+                  67.5
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 24,
+        "last_checked": "2026-12-15T23:18:34Z"
+      },
+      "files": [
+        {
+          "region_id": "norkyst_south",
+          "name": "Skagerrak, Oslofjord & S\u00f8rlandet (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  5.5,
+                  57.8
+                ],
+                [
+                  11.5,
+                  57.8
+                ],
+                [
+                  11.5,
+                  60.2
+                ],
+                [
+                  5.5,
+                  60.2
+                ],
+                [
+                  5.5,
+                  57.8
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/norkyst-currents-latest/norkyst_south_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00"
+          ],
+          "currents_region_id": "norkyst_south",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "norkyst_west",
+          "name": "West coast: Stavanger \u2013 Bergen \u2013 \u00c5lesund \u2013 Trondheim (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  4.0,
+                  58.8
+                ],
+                [
+                  11.0,
+                  58.8
+                ],
+                [
+                  11.0,
+                  64.0
+                ],
+                [
+                  4.0,
+                  64.0
+                ],
+                [
+                  4.0,
+                  58.8
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/norkyst-currents-latest/norkyst_west_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00"
+          ],
+          "currents_region_id": "norkyst_west",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "norkyst_nordland",
+          "name": "Helgeland \u2013 Bod\u00f8 \u2013 Lofoten (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  9.5,
+                  63.7
+                ],
+                [
+                  17.0,
+                  63.7
+                ],
+                [
+                  17.0,
+                  68.0
+                ],
+                [
+                  9.5,
+                  68.0
+                ],
+                [
+                  9.5,
+                  63.7
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/norkyst-currents-latest/norkyst_nordland_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00"
+          ],
+          "currents_region_id": "norkyst_nordland",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "norkyst_north",
+          "name": "Vester\u00e5len \u2013 Troms\u00f8 \u2013 Finnmark (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  12.0,
+                  67.5
+                ],
+                [
+                  31.5,
+                  67.5
+                ],
+                [
+                  31.5,
+                  71.5
+                ],
+                [
+                  12.0,
+                  71.5
+                ],
+                [
+                  12.0,
+                  67.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/norkyst-currents-latest/norkyst_north_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00"
+          ],
+          "currents_region_id": "norkyst_north",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
     },
     {
       "id": "nos_ofs",
@@ -6245,7 +9849,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-15T13:34:33Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -6893,6 +10497,1098 @@
       ]
     },
     {
+      "id": "nos_ofs_waterlevel",
+      "source": "noaa",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "nos_ofs",
+      "name": "Water Level Forecasts \u2014 US Waters (NOAA OFS)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'nos_ofs' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. NOAA data is public domain (U.S. Government work); this repackaging is NOT an official NOAA product and is not endorsed by NOAA.",
+      "contributor": "NOAA National Ocean Service (NOS)",
+      "url": "https://tidesandcurrents.noaa.gov/ofs/",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "noaa",
+        "daily",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "U.S. Coastal Waters",
+        "bounding_box": {
+          "min_lat": 18.4,
+          "min_lon": -156.3,
+          "max_lat": 61.6,
+          "max_lon": -61.2
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  -123.1,
+                  37.4
+                ],
+                [
+                  -121.6,
+                  37.4
+                ],
+                [
+                  -121.6,
+                  38.3
+                ],
+                [
+                  -123.1,
+                  38.3
+                ],
+                [
+                  -123.1,
+                  37.4
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -77.4,
+                  36.1
+                ],
+                [
+                  -74.7,
+                  36.1
+                ],
+                [
+                  -74.7,
+                  39.7
+                ],
+                [
+                  -77.4,
+                  39.7
+                ],
+                [
+                  -77.4,
+                  36.1
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -97.9,
+                  21.7
+                ],
+                [
+                  -85.7,
+                  21.7
+                ],
+                [
+                  -85.7,
+                  30.9
+                ],
+                [
+                  -97.9,
+                  30.9
+                ],
+                [
+                  -97.9,
+                  21.7
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -129.6,
+                  44.3
+                ],
+                [
+                  -121.9,
+                  44.3
+                ],
+                [
+                  -121.9,
+                  52.2
+                ],
+                [
+                  -129.6,
+                  52.2
+                ],
+                [
+                  -129.6,
+                  44.3
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -145.4,
+                  18.4
+                ],
+                [
+                  -112.0,
+                  18.4
+                ],
+                [
+                  -112.0,
+                  55.8
+                ],
+                [
+                  -145.4,
+                  55.8
+                ],
+                [
+                  -145.4,
+                  18.4
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -71.9,
+                  38.5
+                ],
+                [
+                  -61.2,
+                  38.5
+                ],
+                [
+                  -61.2,
+                  45.9
+                ],
+                [
+                  -71.9,
+                  45.9
+                ],
+                [
+                  -71.9,
+                  38.5
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -75.9,
+                  37.7
+                ],
+                [
+                  -73.2,
+                  37.7
+                ],
+                [
+                  -73.2,
+                  40.3
+                ],
+                [
+                  -75.9,
+                  40.3
+                ],
+                [
+                  -75.9,
+                  37.7
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -83.2,
+                  27.0
+                ],
+                [
+                  -82.3,
+                  27.0
+                ],
+                [
+                  -82.3,
+                  28.1
+                ],
+                [
+                  -83.2,
+                  28.1
+                ],
+                [
+                  -83.2,
+                  27.0
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -156.3,
+                  56.6
+                ],
+                [
+                  -148.9,
+                  56.6
+                ],
+                [
+                  -148.9,
+                  61.6
+                ],
+                [
+                  -156.3,
+                  61.6
+                ],
+                [
+                  -156.3,
+                  56.6
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -83.5,
+                  41.3
+                ],
+                [
+                  -78.8,
+                  41.3
+                ],
+                [
+                  -78.8,
+                  43.0
+                ],
+                [
+                  -83.5,
+                  43.0
+                ],
+                [
+                  -83.5,
+                  41.3
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -88.1,
+                  41.6
+                ],
+                [
+                  -79.7,
+                  41.6
+                ],
+                [
+                  -79.7,
+                  46.4
+                ],
+                [
+                  -88.1,
+                  46.4
+                ],
+                [
+                  -88.1,
+                  41.6
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -79.9,
+                  43.1
+                ],
+                [
+                  -76.0,
+                  43.1
+                ],
+                [
+                  -76.0,
+                  44.3
+                ],
+                [
+                  -79.9,
+                  44.3
+                ],
+                [
+                  -79.9,
+                  43.1
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -92.2,
+                  46.3
+                ],
+                [
+                  -84.3,
+                  46.3
+                ],
+                [
+                  -84.3,
+                  49.1
+                ],
+                [
+                  -92.2,
+                  49.1
+                ],
+                [
+                  -92.2,
+                  46.3
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -74.4,
+                  40.4
+                ],
+                [
+                  -73.7,
+                  40.4
+                ],
+                [
+                  -73.7,
+                  41.0
+                ],
+                [
+                  -74.4,
+                  41.0
+                ],
+                [
+                  -74.4,
+                  40.4
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  -81.8,
+                  29.5
+                ],
+                [
+                  -81.3,
+                  29.5
+                ],
+                [
+                  -81.3,
+                  30.5
+                ],
+                [
+                  -81.8,
+                  30.5
+                ],
+                [
+                  -81.8,
+                  29.5
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 24,
+        "last_checked": "2026-12-15T23:18:34Z"
+      },
+      "files": [
+        {
+          "region_id": "sfbofs",
+          "name": "San Francisco Bay Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -123.1,
+                  37.4
+                ],
+                [
+                  -121.6,
+                  37.4
+                ],
+                [
+                  -121.6,
+                  38.3
+                ],
+                [
+                  -123.1,
+                  38.3
+                ],
+                [
+                  -123.1,
+                  37.4
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/sfbofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "03",
+            "09",
+            "15",
+            "21"
+          ],
+          "currents_region_id": "sfbofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "cbofs",
+          "name": "Chesapeake Bay Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -77.4,
+                  36.1
+                ],
+                [
+                  -74.7,
+                  36.1
+                ],
+                [
+                  -74.7,
+                  39.7
+                ],
+                [
+                  -77.4,
+                  39.7
+                ],
+                [
+                  -77.4,
+                  36.1
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/cbofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "cbofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ngofs2",
+          "name": "Northern Gulf Of Mexico Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -97.9,
+                  21.7
+                ],
+                [
+                  -85.7,
+                  21.7
+                ],
+                [
+                  -85.7,
+                  30.9
+                ],
+                [
+                  -97.9,
+                  30.9
+                ],
+                [
+                  -97.9,
+                  21.7
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/ngofs2_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "03",
+            "09",
+            "15",
+            "21"
+          ],
+          "currents_region_id": "ngofs2",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "sscofs",
+          "name": "Salish Sea and Columbia River Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -129.6,
+                  44.3
+                ],
+                [
+                  -121.9,
+                  44.3
+                ],
+                [
+                  -121.9,
+                  52.2
+                ],
+                [
+                  -129.6,
+                  52.2
+                ],
+                [
+                  -129.6,
+                  44.3
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/sscofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "03",
+            "09",
+            "15",
+            "21"
+          ],
+          "currents_region_id": "sscofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "wcofs",
+          "name": "West Coast Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -145.4,
+                  18.4
+                ],
+                [
+                  -112.0,
+                  18.4
+                ],
+                [
+                  -112.0,
+                  55.8
+                ],
+                [
+                  -145.4,
+                  55.8
+                ],
+                [
+                  -145.4,
+                  18.4
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/wcofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "03"
+          ],
+          "currents_region_id": "wcofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "gomofs",
+          "name": "Gulf of Maine Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -71.9,
+                  38.5
+                ],
+                [
+                  -61.2,
+                  38.5
+                ],
+                [
+                  -61.2,
+                  45.9
+                ],
+                [
+                  -71.9,
+                  45.9
+                ],
+                [
+                  -71.9,
+                  38.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/gomofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "gomofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "dbofs",
+          "name": "Delaware Bay Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -75.9,
+                  37.7
+                ],
+                [
+                  -73.2,
+                  37.7
+                ],
+                [
+                  -73.2,
+                  40.3
+                ],
+                [
+                  -75.9,
+                  40.3
+                ],
+                [
+                  -75.9,
+                  37.7
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/dbofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "dbofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "tbofs",
+          "name": "Tampa Bay Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -83.2,
+                  27.0
+                ],
+                [
+                  -82.3,
+                  27.0
+                ],
+                [
+                  -82.3,
+                  28.1
+                ],
+                [
+                  -83.2,
+                  28.1
+                ],
+                [
+                  -83.2,
+                  27.0
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/tbofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "tbofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "ciofs",
+          "name": "Cook Inlet Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -156.3,
+                  56.6
+                ],
+                [
+                  -148.9,
+                  56.6
+                ],
+                [
+                  -148.9,
+                  61.6
+                ],
+                [
+                  -156.3,
+                  61.6
+                ],
+                [
+                  -156.3,
+                  56.6
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/ciofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "ciofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "leofs",
+          "name": "Lake Erie Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -83.5,
+                  41.3
+                ],
+                [
+                  -78.8,
+                  41.3
+                ],
+                [
+                  -78.8,
+                  43.0
+                ],
+                [
+                  -83.5,
+                  43.0
+                ],
+                [
+                  -83.5,
+                  41.3
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/leofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "leofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "lmhofs",
+          "name": "Lake Michigan-Huron Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -88.1,
+                  41.6
+                ],
+                [
+                  -79.7,
+                  41.6
+                ],
+                [
+                  -79.7,
+                  46.4
+                ],
+                [
+                  -88.1,
+                  46.4
+                ],
+                [
+                  -88.1,
+                  41.6
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/lmhofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "lmhofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "loofs",
+          "name": "Lake Ontario Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -79.9,
+                  43.1
+                ],
+                [
+                  -76.0,
+                  43.1
+                ],
+                [
+                  -76.0,
+                  44.3
+                ],
+                [
+                  -79.9,
+                  44.3
+                ],
+                [
+                  -79.9,
+                  43.1
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/loofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "loofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "lsofs",
+          "name": "Lake Superior Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -92.2,
+                  46.3
+                ],
+                [
+                  -84.3,
+                  46.3
+                ],
+                [
+                  -84.3,
+                  49.1
+                ],
+                [
+                  -92.2,
+                  49.1
+                ],
+                [
+                  -92.2,
+                  46.3
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/lsofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "00",
+            "06",
+            "12",
+            "18"
+          ],
+          "currents_region_id": "lsofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "nyofs",
+          "name": "New York Harbor Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -74.4,
+                  40.4
+                ],
+                [
+                  -73.7,
+                  40.4
+                ],
+                [
+                  -73.7,
+                  41.0
+                ],
+                [
+                  -74.4,
+                  41.0
+                ],
+                [
+                  -74.4,
+                  40.4
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/nyofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "05",
+            "11",
+            "17",
+            "23"
+          ],
+          "currents_region_id": "nyofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "sjrofs",
+          "name": "St. Johns River Operational Forecast System (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  -81.8,
+                  29.5
+                ],
+                [
+                  -81.3,
+                  29.5
+                ],
+                [
+                  -81.3,
+                  30.5
+                ],
+                [
+                  -81.8,
+                  30.5
+                ],
+                [
+                  -81.8,
+                  29.5
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest/sjrofs_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "05",
+            "11",
+            "17",
+            "23"
+          ],
+          "currents_region_id": "sjrofs",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
+    },
+    {
       "id": "opencpn_xtide_harmonics",
       "source": "opencpn",
       "type": "harmonic",
@@ -6947,7 +11643,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:34:34Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7050,7 +11746,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-15T13:34:34Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7194,7 +11890,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7257,7 +11953,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7320,7 +12016,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7383,7 +12079,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7446,7 +12142,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7509,7 +12205,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7572,7 +12268,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7635,7 +12331,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7698,7 +12394,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7761,7 +12457,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7824,7 +12520,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7887,7 +12583,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -7950,7 +12646,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8013,7 +12709,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8076,7 +12772,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8139,7 +12835,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8202,7 +12898,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8265,7 +12961,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8328,7 +13024,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8391,7 +13087,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8454,7 +13150,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8517,7 +13213,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8580,7 +13276,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8643,7 +13339,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8706,7 +13402,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8772,7 +13468,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8835,7 +13531,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8898,7 +13594,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -8965,7 +13661,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9028,7 +13724,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9094,7 +13790,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9157,7 +13853,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9220,7 +13916,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9283,7 +13979,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9346,7 +14042,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9409,7 +14105,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9472,7 +14168,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9535,7 +14231,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9598,7 +14294,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9661,7 +14357,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9724,7 +14420,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9787,7 +14483,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9850,7 +14546,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9913,7 +14609,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -9976,7 +14672,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10039,7 +14735,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10105,7 +14801,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10171,7 +14867,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10236,7 +14932,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10301,7 +14997,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10366,7 +15062,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10431,7 +15127,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10496,7 +15192,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10561,7 +15257,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10624,7 +15320,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10687,7 +15383,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10750,7 +15446,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10813,7 +15509,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10876,7 +15572,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -10939,7 +15635,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11002,7 +15698,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11065,7 +15761,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11128,7 +15824,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11191,7 +15887,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11254,7 +15950,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11317,7 +16013,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11380,7 +16076,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11443,7 +16139,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11506,7 +16202,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11569,7 +16265,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11632,7 +16328,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11695,7 +16391,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11758,7 +16454,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11821,7 +16517,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11884,7 +16580,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -11947,7 +16643,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -12010,7 +16706,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -12073,7 +16769,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -12136,7 +16832,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -12199,7 +16895,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
@@ -12262,7 +16958,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-15T13:35:05Z"
+        "last_checked": "2026-12-15T23:18:34Z"
       },
       "files": [
         {
