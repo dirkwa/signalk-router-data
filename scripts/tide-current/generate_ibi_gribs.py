@@ -54,14 +54,11 @@ import sys
 import traceback
 from datetime import datetime, timedelta, timezone
 
-import numpy as np
 import xarray as xr
 
-from grib2_writer import (
-    CATEGORY_SURFACE_PROPERTIES, PARAM_SEA_LEVEL_DEVIATION,
-    check_uniform, encode_grib2, encode_scalar_grib2, retry,
-)
-from waterlevel import WL_BITS_PER_VALUE, check_waterlevel, wl_filename
+import cmems_common
+from cmems_common import write_waterlevel
+from grib2_writer import encode_grib2
 
 # sources/cmems_ibi.py is the single source of truth for the CMEMS IBI
 # region metadata (REGIONS) and dataset id — it is stdlib-only and lives in
@@ -80,11 +77,6 @@ DATASET_ID = cmems_ibi.DATASET_ID
 def download(rid, r, out_dir, forecast_hours, waterlevel=True):
     """Fetch uo/vo (and zos for water level) for one region into a temporary
     NetCDF in out_dir and return its path."""
-    # Imported here, not at module level, so the offline tests can import
-    # this module without the copernicusmarine package.
-    import copernicusmarine
-
-    b = r["bounds"]
     # Reference time = now, floored to the hour. The anfc dataset is one
     # continuous time series (analysis + forecast merged, confirmed live —
     # no nowcast/forecast file split to concatenate), so every requested
@@ -94,125 +86,24 @@ def download(rid, r, out_dir, forecast_hours, waterlevel=True):
     end = now + timedelta(hours=forecast_hours)
 
     nc_path = os.path.join(out_dir, f"_{rid}_raw.nc")
-    request = dict(
-        dataset_id=DATASET_ID,
-        minimum_longitude=b["min_lon"],
-        maximum_longitude=b["max_lon"],
-        minimum_latitude=b["min_lat"],
-        maximum_latitude=b["max_lat"],
-        start_datetime=now.strftime("%Y-%m-%dT%H:%M:%S"),
-        end_datetime=end.strftime("%Y-%m-%dT%H:%M:%S"),
-        output_filename=os.path.basename(nc_path),
-        output_directory=out_dir,
-        overwrite=True,
-        disable_progress_bar=True,
-    )
+    request = dict(dataset_id=DATASET_ID, bounds=r["bounds"], start=now, end=end, nc_path=nc_path)
     if waterlevel:
         try:
-            retry(copernicusmarine.subset, label=rid, variables=["uo", "vo", "zos"], **request)
+            cmems_common.subset(rid, variables=["uo", "vo", "zos"], **request)
             return nc_path
         except Exception as e:
             # zos is optional: the currents must not depend on it. The file
             # then has no zos, so water level fails for the region (exit 2).
             print(f"  {rid}: uo,vo,zos request failed ({type(e).__name__}: {e}); "
                   f"retrying with uo,vo only, no water level for this region", file=sys.stderr)
-    retry(copernicusmarine.subset, label=rid, variables=["uo", "vo"], **request)
+    cmems_common.subset(rid, variables=["uo", "vo"], **request)
     return nc_path
 
 
 def arrays_from_dataset(ds, rid):
-    """Turn the downloaded dataset into ascending-order arrays ready for the
-    GRIB2 writer: grid (lat0/lon0/increments/ni/nj), hours, base date/time
-    and per-hour u, v, valid. `wl`/`wl_valid` are the zos fields and their
-    masks, or None when the dataset has no zos. Returns None for an empty
-    time axis."""
-    lat = ds["latitude"].values.astype(np.float64)
-    lon = ds["longitude"].values.astype(np.float64)
-    times = ds["time"].values
-    if len(times) == 0:
-        return None
-
-    # Defensive ascending-order check, matching process_model's
-    # convention in generate_ofs_gribs.py — confirmed ascending in
-    # practice, but don't assume it forever.
-    flip_lat = lat.shape[0] > 1 and lat[-1] < lat[0]
-    if flip_lat:
-        lat = lat[::-1]
-    flip_lon = lon.shape[0] > 1 and lon[-1] < lon[0]
-    if flip_lon:
-        lon = lon[::-1]
-
-    ni, nj = len(lon), len(lat)
-    inc_lat = (lat[-1] - lat[0]) / (nj - 1) if nj > 1 else 0.0
-    inc_lon = (lon[-1] - lon[0]) / (ni - 1) if ni > 1 else 0.0
-    check_uniform(lat, inc_lat, "latitude", rid)
-    check_uniform(lon, inc_lon, "longitude", rid)
-
-    ref_time = times[0]
-    bd = int(np.datetime_as_string(ref_time, unit="D").replace("-", ""))
-    bt = int(np.datetime_as_string(ref_time, unit="h")[-2:]) * 100
-
-    def field(name, i):
-        a = ds[name].isel(time=i).values.astype(np.float64)
-        if flip_lat:
-            a = a[::-1, :]
-        if flip_lon:
-            a = a[:, ::-1]
-        return a
-
-    has_wl = "zos" in ds
-    out = {"lat0": float(lat[0]), "lon0": float(lon[0]), "inc_lat": inc_lat, "inc_lon": inc_lon,
-           "ni": ni, "nj": nj, "bd": bd, "bt": bt,
-           "u": [], "v": [], "valid": [], "hours": [],
-           "wl": [] if has_wl else None, "wl_valid": [] if has_wl else None}
-    for i in range(len(times)):
-        u = field("uo", i)
-        v = field("vo", i)
-        # Land is already NaN via the source's own CF _FillValue —
-        # confirmed live, no separate mask variable to fetch.
-        out["u"].append(u)
-        out["v"].append(v)
-        out["valid"].append(np.isfinite(u) & np.isfinite(v))
-        out["hours"].append(round((times[i] - ref_time) / np.timedelta64(1, "h")))
-        if has_wl:
-            # zos is optional: an unreadable zos only drops water level, never
-            # the currents (process_region writes those first).
-            try:
-                z = field("zos", i)
-            except Exception as e:
-                print(f"  {rid}: zos unreadable at step {i} ({type(e).__name__}: {e}); "
-                      f"no water level for this region", file=sys.stderr)
-                has_wl = False
-                out["wl"] = out["wl_valid"] = None
-                continue
-            out["wl"].append(z)
-            out["wl_valid"].append(np.isfinite(z))
-    return out
-
-
-def write_waterlevel(rid, r, arr, out_dir):
-    """Check the zos fields and write `<rid>_wl_<datum>.grb2` if they pass.
-    Returns the path, or None (nothing written) when the check fails or the
-    dataset has no zos."""
-    if arr["wl"] is None:
-        print(f"  {rid}: water level skipped: no zos variable in the dataset", file=sys.stderr)
-        return None
-    problems = check_waterlevel(arr["wl"], arr["wl_valid"], arr["hours"],
-                                currents_valid=arr["valid"], currents_hours=arr["hours"],
-                                cfg=r)
-    if problems:
-        print(f"  {rid}: water level failed checks, not written:", file=sys.stderr)
-        for p in problems:
-            print(f"    - {p}", file=sys.stderr)
-        return None
-    wl_path = os.path.join(out_dir, wl_filename(rid, r["vertical_datum"]))
-    encode_scalar_grib2(
-        arr["lat0"], arr["lon0"], arr["inc_lat"], arr["inc_lon"], arr["ni"], arr["nj"],
-        arr["wl"], arr["wl_valid"], arr["hours"], arr["bd"], arr["bt"], wl_path,
-        category=CATEGORY_SURFACE_PROPERTIES, parameter=PARAM_SEA_LEVEL_DEVIATION,
-        bits_per_value=WL_BITS_PER_VALUE,
-    )
-    return wl_path
+    """cmems_common.arrays_from_dataset with IBI's `zos` as the water level
+    (in the same request, on the same grid and hours)."""
+    return cmems_common.arrays_from_dataset(ds, rid, wl_var="zos")
 
 
 def process_region(rid, r, out_dir, forecast_hours_override=None, waterlevel=True):
@@ -265,57 +156,7 @@ def main():
     )
     args = parser.parse_args()
 
-    os.makedirs(args.output_dir, exist_ok=True)
-    selected = args.regions.split(",") if args.regions else list(REGIONS.keys())
-
-    generated = 0
-    failed = []
-    wl_failed = []
-    for rid in selected:
-        r = REGIONS.get(rid)
-        if r is None:
-            print(f"Unknown region id: {rid}", file=sys.stderr)
-            continue
-
-        print(f"\n=== {rid} ({r['name']}) ===", file=sys.stderr)
-        try:
-            path, wl_ok = process_region(rid, r, args.output_dir, args.forecast_hours,
-                                         waterlevel=not args.no_waterlevel)
-        except Exception as e:
-            print(f"  {rid}: ERROR — {type(e).__name__}: {e!r}", file=sys.stderr)
-            traceback.print_exc()
-            path, wl_ok = None, True
-
-        if not path or not os.path.exists(path):
-            print(f"  {rid}: Failed to generate GRIB2", file=sys.stderr)
-            failed.append(rid)
-            continue
-
-        sz = os.path.getsize(path)
-        print(f"  {os.path.basename(path)}: {sz} bytes", file=sys.stderr)
-        generated += 1
-        if not wl_ok:
-            wl_failed.append(rid)
-
-    # Every configured region is expected to produce a file each run, so a
-    # failed region means its release asset is going stale. Exit 2 for that
-    # — the workflow still uploads the regions that succeeded, then fails
-    # the job. Exit 1 means nothing at all was produced (auth failure, API
-    # outage, schema change).
-    if generated == 0:
-        print("\nNo GRIB2 files generated for any region — failing.", file=sys.stderr)
-        sys.exit(1)
-    if failed:
-        print(f"\n{len(failed)} region(s) failed to generate: "
-              f"{', '.join(failed)} — failing.", file=sys.stderr)
-        sys.exit(2)
-    # A region whose currents failed skips water level, so this only lists
-    # regions whose currents were written; same exit code, the workflow
-    # still uploads every written file.
-    if wl_failed:
-        print(f"\nWater level failed for {len(wl_failed)} region(s): "
-              f"{', '.join(wl_failed)} — failing.", file=sys.stderr)
-        sys.exit(2)
+    cmems_common.run_regions(REGIONS, process_region, args)
 
 
 if __name__ == "__main__":
