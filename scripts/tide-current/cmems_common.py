@@ -43,9 +43,9 @@ from waterlevel import (
 DEFAULT_MIN_WL_STEP_FRACTION = 0.9
 
 
-def subset(label, *, dataset_id, variables, bounds, start, end, nc_path, **extra):
+def subset(label, *, dataset_id, variables, bounds, start, end, nc_path, attempts=3, **extra):
     """copernicusmarine.subset (with retry) of a bounding box and time window
-    into nc_path. start/end are datetimes; extra keywords (e.g. the BAL depth
+    into nc_path, tried `attempts` times. start/end are datetimes; extra keywords (e.g. the BAL depth
     bounds) go to the API unchanged."""
     # Imported here, not at module level, so the offline tests can import
     # the generators without the copernicusmarine package.
@@ -54,6 +54,7 @@ def subset(label, *, dataset_id, variables, bounds, start, end, nc_path, **extra
     retry(
         copernicusmarine.subset,
         label=label,
+        attempts=attempts,
         dataset_id=dataset_id,
         variables=variables,
         minimum_longitude=bounds["min_lon"],
@@ -208,7 +209,7 @@ def write_waterlevel(rid, r, arr, out_dir):
     if arr["wl"] is None:
         print(f"  {rid}: water level skipped: no usable water-level variable", file=sys.stderr)
         return None
-    hours = arr.get("wl_hours") or arr["hours"]
+    hours = arr["hours"] if arr.get("wl_hours") is None else arr["wl_hours"]
     problems = check_waterlevel(arr["wl"], arr["wl_valid"], hours,
                                 currents_valid=arr["valid"], currents_hours=arr["hours"],
                                 cfg=r)
@@ -241,7 +242,9 @@ def waterlevel_from_request(rid, r, arr, out_dir, wl_var, request, prepare=None)
     failure, from the request to the write, only returns False."""
     nc_path = os.path.join(out_dir, f"_{rid}_wl_raw.nc")
     try:
-        subset(rid, nc_path=nc_path, **request)
+        # Two attempts, not three: when the ssh dataset is down, that costs
+        # every region a wait that the currents (already written) don't need.
+        subset(rid, nc_path=nc_path, attempts=2, **request)
         ds = xr.open_dataset(nc_path)
         try:
             if prepare is not None:

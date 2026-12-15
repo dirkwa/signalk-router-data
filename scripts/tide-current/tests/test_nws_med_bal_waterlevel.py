@@ -62,9 +62,11 @@ def _dataset(variables, depth=None, desc_lat=True, tide=True):
 class FakeSubset:
     """Writes a synthetic subset per request. Records the requests."""
 
-    def __init__(self, wl_var, *, wl_fails=False, wl_depth=None, cur_depth=None, tide=True):
+    def __init__(self, wl_var, *, wl_fails=False, wl_depth=None, cur_depth=None, tide=True,
+                 wl_skip_first=0):
         self.wl_var, self.wl_fails, self.wl_depth, self.cur_depth, self.tide = (
             wl_var, wl_fails, wl_depth, cur_depth, tide)
+        self.wl_skip_first = wl_skip_first  # water-level dataset starts this many steps late
         self.calls = []
 
     def __call__(self, label, *, dataset_id, variables, bounds, start, end, nc_path, **extra):
@@ -73,6 +75,7 @@ class FakeSubset:
             if self.wl_fails:
                 raise RuntimeError("ssh dataset unavailable")
             ds = _dataset(variables, depth=self.wl_depth, tide=self.tide)
+            ds = ds.isel(time=slice(self.wl_skip_first, None))
         else:
             ds = _dataset(variables, depth=self.cur_depth)
         ds.to_netcdf(nc_path)
@@ -98,6 +101,32 @@ def test_writes_both_files(monkeypatch, tmp_path, key):
     assert wl_ok and path == str(tmp_path / "t_currents.grb2")
     assert (tmp_path / wl_filename("t", region["vertical_datum"])).exists()
     assert sorted(p.name for p in tmp_path.iterdir()) == ["t_currents.grb2", "t_wl_native.grb2"]
+
+
+@gens
+def test_late_waterlevel_keeps_currents_reference_time(monkeypatch, tmp_path, key):
+    """A water-level dataset starting one step late (11 of 12 steps): hours
+    stay counted from the currents' reference time, not the first wl step."""
+    import eccodes
+
+    def header(path):
+        hours, dates = [], set()
+        with open(path, "rb") as f:
+            while (h := eccodes.codes_grib_new_from_file(f)) is not None:
+                hours.append(eccodes.codes_get(h, "forecastTime"))
+                dates.add((eccodes.codes_get(h, "dataDate"), eccodes.codes_get(h, "dataTime")))
+                eccodes.codes_release(h)
+        return hours, dates
+
+    fake = FakeSubset(GENS[key][1], cur_depth=_currents_depth(key), wl_skip_first=1)
+    gen, region = _setup(monkeypatch, key, fake)
+    path, wl_ok = gen.process_region("t", region, str(tmp_path))
+    assert wl_ok
+    cur_hours, cur_dates = header(tmp_path / "t_currents.grb2")
+    wl_hours, wl_dates = header(tmp_path / "t_wl_native.grb2")
+    cur_hours = sorted(set(cur_hours))  # u and v share each hour
+    assert cur_hours == list(range(12)) and wl_hours == list(range(1, 12))
+    assert wl_dates == cur_dates
 
 
 @gens
@@ -218,3 +247,28 @@ def test_tidal_thresholds_are_lowered():
     assert all(r["min_tidal_std_m"] == 0.01 for r in generate_med_gribs.REGIONS.values())
     assert all(r["min_tidal_std_m"] == 0.005 for r in generate_bal_gribs.REGIONS.values())
     assert all("min_tidal_std_m" not in r for r in generate_nws_gribs.REGIONS.values())
+
+
+def test_bal_unknown_region_fails_run(monkeypatch, tmp_path):
+    """Unlike NWS/MED, an unknown --regions id fails a BAL run (exit 2)."""
+    gen, _ = _setup(monkeypatch, "bal", FakeSubset("sla", cur_depth=1))
+    monkeypatch.setattr("sys.argv", ["g", "--output-dir", str(tmp_path), "--regions", "t,bogus"])
+    with pytest.raises(SystemExit) as e:
+        gen.main()
+    assert e.value.code == 2
+    assert (tmp_path / "t_currents.grb2").exists()
+
+
+@gens
+def test_waterlevel_request_uses_two_attempts(monkeypatch, tmp_path, key):
+    attempts = []
+    fake = FakeSubset(GENS[key][1], cur_depth=_currents_depth(key))
+
+    def spy(label, **kw):
+        attempts.append(kw.get("attempts", 3))
+        return fake(label, **kw)
+
+    gen, region = _setup(monkeypatch, key, fake)
+    monkeypatch.setattr(cmems_common, "subset", spy)
+    gen.process_region("t", region, str(tmp_path))
+    assert attempts == [3, 2]  # currents unchanged, water level two attempts
