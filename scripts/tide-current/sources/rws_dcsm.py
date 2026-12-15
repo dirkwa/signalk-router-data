@@ -50,6 +50,9 @@ import sys
 PUBLISH_TO_CATALOG = True
 # Water level is NOT advertised yet (gauge gate, #28 A): the DCSM level is
 # relative to its own model reference and has not been checked against gauges.
+# Credit line of the water-level source description (the currents description is separate).
+WATERLEVEL_ATTRIBUTION = (
+    "Source: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); processed by signalk-router-data. Not an official Rijkswaterstaat product; not for official navigation.")
 PUBLISH_WATERLEVEL_TO_CATALOG = False
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -220,7 +223,8 @@ def main() -> None:
         json.dump([], sys.stdout)
         print()
         return
-    json.dump(emit(build_source(), REGIONS, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG),
+    json.dump(emit(build_source(), REGIONS, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG,
+                   WATERLEVEL_ATTRIBUTION),
               sys.stdout, indent=2)
     print()
 

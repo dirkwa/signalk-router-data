@@ -62,6 +62,9 @@ import sys
 PUBLISH_TO_CATALOG = True
 # Gate for the water-level source (`<id>_waterlevel`). It is emitted only when
 # the currents source is, and only for regions that write a water-level file.
+# Credit line of the water-level source description (the currents description is separate).
+WATERLEVEL_ATTRIBUTION = (
+    "Based on data from the Norwegian Meteorological Institute (MET Norway), licensed CC-BY-4.0; this repackaging is NOT an official MET Norway product and is not endorsed by MET Norway. Not for official navigation.")
 PUBLISH_WATERLEVEL_TO_CATALOG = True
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -213,7 +216,8 @@ def main() -> None:
         "files": files_entries,
     }
 
-    json.dump(emit(source, REGIONS, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG),
+    json.dump(emit(source, REGIONS, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG,
+                   WATERLEVEL_ATTRIBUTION),
               sys.stdout, indent=2)
     print()
 

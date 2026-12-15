@@ -540,9 +540,12 @@ function applyFilters({ fitMap = false } = {}) {
   const hasFilters = (isTidal && state.activeTypes.size > 0) || state.activeTags.size > 0 || q.length > 0;
   document.getElementById('clear-filters-btn').hidden = !hasFilters;
   const total = isTidal ? itemsInScope(sourceItems, state.activeTypes).length : sourceItems.length;
+  const wlCount = isTidal && state.activeTypes.has(WATERLEVEL_TYPE)
+    ? filtered.filter((i) => i.type === WATERLEVEL_TYPE).length : 0;
+  const wlSuffix = wlCount > 0 ? ` (incl. ${wlCount} water level)` : '';
   const noun = isTidal ? 'tidal datasets' : (sourceItems.length === 1 ? 'routing database' : 'routing databases');
   document.getElementById('results-summary').textContent =
-    `Showing ${filtered.length} of ${total} ${noun}`;
+    `Showing ${filtered.length} of ${total} ${noun}${wlSuffix}`;
 }
 
 function updateTidalTypeCounts() {

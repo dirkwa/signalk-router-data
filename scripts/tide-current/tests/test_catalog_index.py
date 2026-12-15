@@ -162,6 +162,11 @@ def test_malformed_waterlevel_source_does_not_raise():
                 wl_source(files=["nope"]), wl_source(files={"a": 1}),
                 wl_source([wl_file(datum_conversions="x")]),
                 wl_source([wl_file(datum_conversions=[1])]),
+                wl_source(vertical_datum=["x"]), wl_source(datum_method={"a": 1}),
+                wl_source([wl_file(datum=["x"])]), wl_source([wl_file(method=["x"])]),
+                wl_source([msl_file(datum_conversions=[conv(to=["lat"])])]),
+                sep_source(from_datum=["x"]), sep_source(to_datum={"a": 1}),
+                {**wl_source(), "id": ["x"]},
                 None, [], "x"):
         assert errors_of(bad)
 
@@ -309,3 +314,58 @@ def test_existing_validation_unchanged_for_other_types():
     del bad["url"]
     assert any("missing or null 'url'" in e for e in errors_of(bad))
     assert errors_of(IBI_CURRENTS) == []
+
+
+# --- review round 1 ---------------------------------------------------------
+
+def test_url_template_is_required():
+    f = wl_file()
+    del f["url_template"]
+    f["filename"] = "r1_wl_native.grb2"
+    errs = errors_of(wl_source([f]))
+    assert any("missing 'url_template'" in e for e in errs)
+
+
+def test_file_name_is_anchored_and_exact():
+    f = wl_file()
+    f["url_template"] = "https://x/r1_wl_native.grb2.idx"
+    assert any("must end in _wl_" in e for e in errors_of(wl_source([f])))
+    f["url_template"] = "https://x/other_wl_native.grb2"
+    assert any("must be 'r1_wl_native.grb2'" in e for e in errors_of(wl_source([f])))
+    # a matching tag in a directory name is not enough
+    f["url_template"] = "https://x/r1_wl_native.grb2/r1_currents.grb2"
+    assert errors_of(wl_source([f]))
+
+
+def test_duplicate_currents_region_id():
+    a, b = wl_file("r1"), wl_file("r2", currents_region_id="r1")
+    assert any("duplicate currents_region_id" in e for e in errors_of(wl_source([a, b])))
+
+
+def test_separation_sha256_format():
+    for bad in ("a" * 63, "A" * 64, "g" * 64, "", None, 123):
+        assert any("sha256" in e for e in errors_of(sep_source(sha256=bad))), bad
+
+
+def test_conversion_must_point_at_own_region():
+    ok = wl_source([msl_file("r1", datum_conversions=[conv(region_id="r2")]), msl_file("r2")])
+    sep = sep_source(region_id="r2")
+    kept, errs = cross(IBI_CURRENTS, sep, ok)
+    assert [s["id"] for s in kept] == ["toy", "toy_sep"]
+    assert "own region" in errs[0]
+    good = wl_source([msl_file("r1", datum_conversions=[conv(region_id="r1")]), msl_file("r2")])
+    kept, errs = cross(IBI_CURRENTS, sep_source(region_id="r1"), good)
+    assert errs == [] and len(kept) == 3
+
+
+def test_cross_source_non_string_and_duplicate_currents_ids():
+    bad = {**copy.deepcopy(IBI_CURRENTS), "id": ["x"]}
+    kept, errs = cross(bad, IBI_CURRENTS, wl_source())
+    assert [s["id"] for s in kept] == ["toy", "toy_waterlevel"]
+    assert any("non-string id" in e for e in errs)
+    kept, errs = cross({"id": {"a": 1}, "type": "grib2-waterlevel"}, IBI_CURRENTS)
+    assert [s["id"] for s in kept] == ["toy"] and errs
+    # two sources with the currents id: the water-level source is dropped, both currents stay
+    kept, errs = cross(IBI_CURRENTS, IBI_CURRENTS, wl_source())
+    assert [s["id"] for s in kept] == ["toy", "toy"]
+    assert any("more than one source" in e for e in errs)

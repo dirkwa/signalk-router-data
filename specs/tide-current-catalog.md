@@ -212,9 +212,10 @@ per hour; discipline 10, category 3, parameter 1), plus:
 A file's value always wins over the source default. A source dropped for any of the rules below
 is dropped alone; no other source is affected.
 
-**File name (R1).** The datum is part of the file name: the `url_template` ends in
-`_wl_<tag>.grb2` where `<tag>` is the tag of the resolved datum (table below), e.g.
-`ibi_galicia_wl_native.grb2`. A producer that changes a region's datum publishes a new file name.
+**File name (R1).** The datum is part of the file name: the last path segment of the
+`url_template` is exactly `<region_id>_wl_<tag>.grb2` where `<tag>` is the tag of the resolved
+datum (table below), e.g. `ibi_galicia_wl_native.grb2`. `region_id` and `currents_region_id` are
+each unique within a source. A producer that changes a region's datum publishes a new file name.
 A consumer refuses a file whose name tag and datum disagree.
 
 ### 9.2 Vertical datums
@@ -303,6 +304,11 @@ sources are never dropped or changed because of it:
 - `currents_source_id` is a `grib2` source in the index and every `currents_region_id` is a region
   of it.
 - Every `datum_conversions` entry resolves (section 10).
+- Source ids are strings. A duplicate id drops the water-level source (also when its
+  `currents_source_id` is shared by two sources), never the currents source.
+
+A source dropped by any of these rules is reported and `generate_index.py` then exits 1, so the
+index workflow fails and no index is committed until the problem is fixed.
 
 ## 10. Datum conversions and separation sources (`grib2-datum-separation`)
 
@@ -339,6 +345,8 @@ A water-level file points to a grid with `datum_conversions`:
 
 Rules: the pointer resolves to a grid of that source and region; the grid's `from_datum` equals
 the file's resolved `vertical_datum`; the grid's `to_datum` equals the entry's `to_datum`; the
+entry's `region_id` equals the file's own `region_id` (a file points only at the grid of its own
+region); the
 entry's `to_datum` differs from the file's datum; no two entries of one file have the same
 `to_datum`. A consumer converts only through an advertised separation. Version 1.1.0 defines this
 and publishes no separation source yet.

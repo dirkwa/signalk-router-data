@@ -103,12 +103,15 @@ print(json.dumps(sizes))
 
 # --- builder ------------------------------------------------------------------
 
+ATTR = "Attribution text here."
+
+
 def toy_currents():
     return {
         "id": "toy", "source": "src", "type": "grib2", "contributor": "C", "url": "https://u",
         "name": "Surface Current Forecasts — Toy Sea (Prov)",
         "description": "Gridded currents (https://github.com/marcelrv/signalk-router-data). "
-                       "Attribution text here.",
+                       "Currents-only sentence.",
         "tags": ["grib2", "ocean-currents", "daily"],
         "region": {"name": "Toy", "bounding_box": {}, "boundary_geometry": {}},
         "update_check": {"method": "expiry", "max_age_hours": 12, "last_checked": ""},
@@ -127,7 +130,7 @@ def test_builder_fields():
     cur = toy_currents()
     before = copy.deepcopy(cur)
     wl = cw.waterlevel_source(cur, {"a": {"vertical_datum": "model_native"},
-                                    "b": {"vertical_datum": "model_native"}}, "https://r/")
+                                    "b": {"vertical_datum": "model_native"}}, "https://r/", ATTR)
     assert cur == before                      # input untouched
     assert wl["id"] == "toy_waterlevel" and wl["type"] == "grib2-waterlevel"
     assert wl["quantity"] == "water_level" and wl["units"] == "m"
@@ -135,7 +138,8 @@ def test_builder_fields():
     assert wl["vertical_datum"] == "model_native" and wl["datum_method"] == "raw"
     assert wl["name"] == "Water Level Forecasts — Toy Sea (Prov)"
     assert "NOT chart datum" in wl["description"] and "charted depths" in wl["description"]
-    assert "Attribution text here." in wl["description"]
+    assert ATTR in wl["description"] and "Currents-only sentence" not in wl["description"]
+    assert all(cw._NOT_CHART_DATUM in f["description"] for f in wl["files"])
     assert {"water-level", "model-datum"} <= set(wl["tags"]) and "ocean-currents" not in wl["tags"]
     assert wl["update_check"] == cur["update_check"] and wl["update_check"] is not cur["update_check"]
     assert [f["region_id"] for f in wl["files"]] == ["a", "b"]
@@ -153,30 +157,30 @@ def test_builder_skips_waterlevel_false_and_unknown_regions():
     cur = toy_currents()
     wl = cw.waterlevel_source(cur, {"a": {"vertical_datum": "model_native", "waterlevel": False},
                                     "b": {"vertical_datum": "model_native"},
-                                    "zzz": {"vertical_datum": "model_native"}}, "https://r")
+                                    "zzz": {"vertical_datum": "model_native"}}, "https://r", ATTR)
     assert [f["region_id"] for f in wl["files"]] == ["b"]
     assert wl["region"]["bounding_box"]["min_lat"] == 2
     assert cw.waterlevel_source(cur, {"a": {"vertical_datum": "model_native", "waterlevel": False}},
-                                "https://r") is None
-    assert cw.waterlevel_source(cur, {}, "https://r") is None
+                                "https://r", ATTR) is None
+    assert cw.waterlevel_source(cur, {}, "https://r", ATTR) is None
 
 
 def test_builder_rejects_bad_datum_config():
     cur = toy_currents()
     with pytest.raises(ValueError):
-        cw.waterlevel_source(cur, {"a": {"vertical_datum": "bogus"}}, "https://r")
+        cw.waterlevel_source(cur, {"a": {"vertical_datum": "bogus"}}, "https://r", ATTR)
     with pytest.raises(ValueError):
-        cw.waterlevel_source(cur, {"a": {"vertical_datum": "lat"}}, "https://r")  # no method
+        cw.waterlevel_source(cur, {"a": {"vertical_datum": "lat"}}, "https://r", ATTR)  # no method
     with pytest.raises(ValueError):
         cw.waterlevel_source(cur, {"a": {"vertical_datum": "model_native", "datum_method": "model_mdt"}},
-                             "https://r")
+                             "https://r", ATTR)
 
 
 def test_builder_mixed_datums_per_file_no_source_default():
     cur = toy_currents()
     wl = cw.waterlevel_source(cur, {"a": {"vertical_datum": "model_native"},
                                     "b": {"vertical_datum": "lat", "datum_method": "official_grid"}},
-                              "https://r")
+                              "https://r", ATTR)
     assert "vertical_datum" not in wl and "datum_method" not in wl
     assert [f["url_template"] for f in wl["files"]] == ["https://r/a_wl_native.grb2", "https://r/b_wl_lat.grb2"]
     assert gi.validate_source(wl, "t") == []
@@ -260,11 +264,70 @@ def test_waterlevel_filenames_match_region_config():
 
 
 @pytest.mark.parametrize("name", ALL_COLLECTORS)
-def test_currents_sources_equal_committed_index(name, capsys):
-    committed = {s["id"]: s for s in json.load(open(COMMITTED_INDEX, encoding="utf-8"))["sources"]}
+def test_emit_leaves_currents_source_unchanged(name, monkeypatch, capsys):
+    """The printed currents source is the collector's own, untouched by the water-level code."""
+    mod = importlib.import_module(name)
+    seen = []
+    real = cw.emit
+
+    def spy(src, *a, **kw):
+        before = copy.deepcopy(src)
+        out = real(src, *a, **kw)
+        assert out and out[0] is src and src == before
+        seen.append(src)
+        return out
+    monkeypatch.setattr(mod, "emit", spy)
     out = run_collector(name, capsys)
-    cur = out[0]
-    assert strip_volatile(cur) == strip_volatile(committed[cur["id"]])
+    assert len(seen) == 1 and out[0] == seen[0]
+
+
+@pytest.mark.parametrize("name", ALL_COLLECTORS)
+def test_emit_not_reached_when_publish_off(name, monkeypatch, capsys):
+    mod = importlib.import_module(name)
+    monkeypatch.setattr(mod, "PUBLISH_TO_CATALOG", False)
+    monkeypatch.setattr(mod, "emit", lambda *a, **k: pytest.fail("emit called"))
+    assert run_collector(name, capsys) == []
+
+
+@pytest.mark.parametrize("name", ALL_COLLECTORS)
+def test_waterlevel_description_has_attribution(name, capsys, monkeypatch):
+    mod = importlib.import_module(name)
+    assert mod.WATERLEVEL_ATTRIBUTION
+    monkeypatch.setattr(mod, "PUBLISH_WATERLEVEL_TO_CATALOG", True)
+    cur, wl = run_collector(name, capsys)
+    assert mod.WATERLEVEL_ATTRIBUTION in wl["description"]
+    assert wl["description"].count("NOT chart datum") == 1
+    # the currents-only caveats of CIOPS do not leak into the water-level text
+    assert "narrow passes" not in wl["description"]
+
+
+def test_emit_build_failure_keeps_currents_and_is_rejected(capsys):
+    cur = toy_currents()
+    out = cw.emit(cur, {"a": {"vertical_datum": "bogus"}}, "https://r", True, ATTR)
+    assert out[0] is cur and len(out) == 2
+    assert "water-level source not built" in capsys.readouterr().err
+    accepted, errs = gi.accept_fragments(out, "toy.py")
+    assert [s["id"] for s in accepted] == ["toy"]
+    assert any("could not build" in e and "bogus" in e for e in errs)
+
+
+def test_emit_flag_and_empty():
+    cur = toy_currents()
+    assert cw.emit(cur, {"a": {"vertical_datum": "model_native"}}, "https://r", False, ATTR) == [cur]
+    assert cw.emit(cur, {}, "https://r", True, ATTR) == [cur]
+
+
+def test_builder_multipolygon_geometry():
+    cur = toy_currents()
+    cur["files"][0]["boundary_geometry"] = {"type": "MultiPolygon", "coordinates": [
+        [[[0, 0], [1, 0], [1, 1], [0, 0]]], [[[5, 5], [6, 5], [6, 6], [5, 5]]]]}
+    wl = cw.waterlevel_source(cur, {"a": {"vertical_datum": "model_native"},
+                                    "b": {"vertical_datum": "model_native"}}, "https://r", ATTR)
+    assert wl["region"]["bounding_box"] == {"min_lat": 0, "min_lon": 0, "max_lat": 6, "max_lon": 6}
+    assert len(wl["region"]["boundary_geometry"]["coordinates"]) == 3
+    cur["files"][0]["boundary_geometry"] = {"type": "Point", "coordinates": [0, 0]}
+    with pytest.raises(ValueError, match="Polygon or MultiPolygon"):
+        cw.waterlevel_source(cur, {"a": {"vertical_datum": "model_native"}}, "https://r", ATTR)
 
 
 # --- other consumers ------------------------------------------------------------
@@ -350,3 +413,16 @@ def test_ofs_release_notes_water_level_column(capsys):
     out = capsys.readouterr().out
     assert "| Water level |" in out and "sfbofs_wl_native.grb2" in out
     assert out.count("_wl_native.grb2](") == 15
+    rows = [l for l in out.splitlines() if l.startswith("| ")]
+    assert len({l.count("|") for l in rows}) == 1
+
+
+def test_ofs_release_notes_flag_off_has_no_water_level_column(monkeypatch, capsys):
+    import nos_ofs
+    import ofs_release_notes as orn
+    monkeypatch.setattr(nos_ofs, "PUBLISH_WATERLEVEL_TO_CATALOG", False)
+    orn.main()
+    out = capsys.readouterr().out
+    assert "Water level" not in out and "_wl_" not in out
+    rows = [l for l in out.splitlines() if l.startswith("| ")]
+    assert len({l.count("|") for l in rows}) == 1

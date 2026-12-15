@@ -59,6 +59,8 @@ def _validate_common(src: dict) -> list[str]:
     for field in REQUIRED_SOURCE_FIELDS:
         if field not in src or src[field] is None:
             errors.append(f"  missing or null '{field}'")
+    if "id" in src and not _is_str(src["id"]):
+        errors.append(f"  'id' must be a non-empty string, got {src['id']!r}")
     if isinstance(src.get("region"), dict):
         for f in REQUIRED_REGION_FIELDS:
             if f not in src["region"]:
@@ -87,13 +89,21 @@ def _validate_common(src: dict) -> list[str]:
     return errors
 
 
+def _known_datum(v) -> bool:
+    return isinstance(v, str) and v in DATUM_TAGS
+
+
+def _known_method(v) -> bool:
+    return isinstance(v, str) and v in DATUM_METHODS
+
+
 def _check_datum_method(datum, method, where: str) -> list[str]:
     errors = []
-    if datum not in DATUM_TAGS:
+    if not _known_datum(datum):
         errors.append(f"  {where}: unknown vertical_datum {datum!r}")
-    if method not in DATUM_METHODS:
+    if not _known_method(method):
         errors.append(f"  {where}: unknown datum_method {method!r}")
-    if datum in DATUM_TAGS and method in DATUM_METHODS and method not in METHODS_FOR_DATUM[datum]:
+    if _known_datum(datum) and _known_method(method) and method not in METHODS_FOR_DATUM[datum]:
         errors.append(f"  {where}: datum_method {method!r} is not allowed with vertical_datum "
                       f"{datum!r} (allowed: {', '.join(METHODS_FOR_DATUM[datum])})")
     return errors
@@ -110,6 +120,8 @@ def resolve_datum(src: dict, entry: dict) -> tuple:
 
 def _validate_waterlevel(src: dict) -> list[str]:
     errors = []
+    if "build_error" in src:
+        errors.append(f"  the collector could not build this source: {src['build_error']}")
     if src.get("quantity") != "water_level":
         errors.append(f"  'quantity' must be 'water_level', got {src.get('quantity')!r}")
     if src.get("units") != "m":
@@ -118,12 +130,13 @@ def _validate_waterlevel(src: dict) -> list[str]:
         errors.append("  missing 'currents_source_id'")
     # Source-level defaults: each value is checked on its own; the pair is
     # checked on every file's resolved values.
-    if "vertical_datum" in src and src["vertical_datum"] not in DATUM_TAGS:
+    if "vertical_datum" in src and not _known_datum(src["vertical_datum"]):
         errors.append(f"  source: unknown vertical_datum {src['vertical_datum']!r}")
-    if "datum_method" in src and src["datum_method"] not in DATUM_METHODS:
+    if "datum_method" in src and not _known_method(src["datum_method"]):
         errors.append(f"  source: unknown datum_method {src['datum_method']!r}")
 
     seen = set()
+    seen_currents = set()
     for i, entry in enumerate(src.get("files") or []):
         if not isinstance(entry, dict):
             continue
@@ -135,8 +148,13 @@ def _validate_waterlevel(src: dict) -> list[str]:
             errors.append(f"  {where}: duplicate region_id {rid!r}")
         else:
             seen.add(rid)
-        if not _is_str(entry.get("currents_region_id")):
+        crid = entry.get("currents_region_id")
+        if not _is_str(crid):
             errors.append(f"  {where}: missing 'currents_region_id'")
+        elif crid in seen_currents:
+            errors.append(f"  {where}: duplicate currents_region_id {crid!r}")
+        else:
+            seen_currents.add(crid)
         if not _is_str(entry.get("url_template")):
             errors.append(f"  {where}: missing 'url_template'")
 
@@ -147,13 +165,17 @@ def _validate_waterlevel(src: dict) -> list[str]:
             errors.append(f"  {where}: no datum_method (neither on the file nor on the source)")
         if datum is not None and method is not None:
             errors.extend(_check_datum_method(datum, method, where))
-        if datum in DATUM_TAGS and _is_str(entry.get("url_template")):
-            m = _WL_NAME.search(entry["url_template"])
+        if _known_datum(datum) and _is_str(entry.get("url_template")):
+            name = entry["url_template"].rsplit("/", 1)[-1]
+            m = _WL_NAME.search(name)
             if not m:
                 errors.append(f"  {where}: url_template must end in _wl_<datum tag>.grb2")
             elif m.group(1) != DATUM_TAGS[datum]:
                 errors.append(f"  {where}: file name tag {m.group(1)!r} does not match "
                               f"vertical_datum {datum!r} (expected {DATUM_TAGS[datum]!r})")
+            elif _is_str(rid) and name != f"{rid}_wl_{DATUM_TAGS[datum]}.grb2":
+                errors.append(f"  {where}: file name {name!r} must be "
+                              f"'{rid}_wl_{DATUM_TAGS[datum]}.grb2'")
 
         conversions = entry.get("datum_conversions")
         if conversions is None:
@@ -172,7 +194,7 @@ def _validate_waterlevel(src: dict) -> list[str]:
                     errors.append(f"  {cw}: missing '{f}'")
             to = conv.get("to_datum")
             if _is_str(to):
-                if to not in DATUM_TAGS:
+                if not _known_datum(to):
                     errors.append(f"  {cw}: unknown to_datum {to!r}")
                 if to == datum:
                     errors.append(f"  {cw}: to_datum equals the file's vertical_datum")
@@ -204,13 +226,13 @@ def _validate_separation(src: dict) -> list[str]:
             errors.append(f"  {where}: 'size_bytes' must be a positive integer")
         frm, to = entry.get("from_datum"), entry.get("to_datum")
         for name, v in (("from_datum", frm), ("to_datum", to)):
-            if v not in DATUM_TAGS:
+            if not _known_datum(v):
                 errors.append(f"  {where}: unknown {name} {v!r}")
-        if frm in DATUM_TAGS and frm == to:
+        if _known_datum(frm) and frm == to:
             errors.append(f"  {where}: from_datum equals to_datum")
-        if to in DATUM_TAGS:
+        if _known_datum(to):
             errors.extend(_check_datum_method(to, entry.get("datum_method"), where))
-        key = (entry.get("region_id"), frm, to)
+        key = (str(entry.get("region_id")), str(frm), str(to))
         if key in seen:
             errors.append(f"  {where}: duplicate grid for region {key[0]!r} {frm!r} -> {to!r}")
         seen.add(key)
@@ -241,13 +263,19 @@ def check_cross_source(sources: list[dict]) -> tuple[list[dict], list[str]]:
     """
     by_id = {}
     dup_ids = set()
-    for s in sources:
-        if s["id"] in by_id:
-            dup_ids.add(s["id"])
-        by_id.setdefault(s["id"], s)
-
     kept, errors = [], []
     for s in sources:
+        sid = s.get("id")
+        if not isinstance(sid, str):
+            errors.append(f"source with a non-string id {sid!r} (type {s.get('type')!r})")
+            continue
+        if sid in by_id:
+            dup_ids.add(sid)
+        by_id.setdefault(sid, s)
+
+    for s in sources:
+        if not isinstance(s.get("id"), str):
+            continue  # reported above; never reaches the index
         if s.get("type") != WATERLEVEL_TYPE:
             kept.append(s)
             continue
@@ -264,7 +292,10 @@ def _cross_problems(wl: dict, by_id: dict, dup_ids: set) -> list[str]:
     if wl["id"] in dup_ids:
         problems.append("duplicate source id")
     cur = by_id.get(wl["currents_source_id"])
-    if cur is None:
+    if wl["currents_source_id"] in dup_ids:
+        problems.append(f"currents source id {wl['currents_source_id']!r} is used by more than one source")
+        cur_regions = None
+    elif cur is None:
         problems.append(f"currents source {wl['currents_source_id']!r} not in the index")
         cur_regions = None
     elif cur.get("type") != "grib2":
@@ -279,6 +310,10 @@ def _cross_problems(wl: dict, by_id: dict, dup_ids: set) -> list[str]:
                             f"is not a region of {wl['currents_source_id']!r}")
         datum, _ = resolve_datum(wl, entry)
         for conv in entry.get("datum_conversions") or []:
+            if conv["region_id"] != rid:
+                problems.append(f"{rid}: conversion points at region {conv['region_id']!r}; it "
+                                f"must be the file's own region")
+                continue
             sep = by_id.get(conv["source_id"])
             if sep is None or sep.get("type") != SEPARATION_TYPE:
                 problems.append(f"{rid}: conversion source {conv['source_id']!r} is not a "

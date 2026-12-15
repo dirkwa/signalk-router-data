@@ -15,19 +15,12 @@ See specs/tide-current-catalog.md (water level) for the format.
 """
 
 import copy
+import sys
 
 from datum_vocab import DATUM_TAGS, METHODS_FOR_DATUM, wl_filename
 
-_REPO_MARKER = "(https://github.com/marcelrv/signalk-router-data). "
-
 _NOT_CHART_DATUM = ("Model level, NOT chart datum: do not add it to charted depths or "
                     "use it as a depth reference.")
-
-
-def _attribution(currents_description: str) -> str:
-    """Licence/attribution text of the currents description (what follows the repo link)."""
-    _, sep, rest = currents_description.partition(_REPO_MARKER)
-    return rest.strip() if sep else ""
 
 
 def _title(currents_name: str) -> str:
@@ -57,6 +50,16 @@ def release_notes_cell(rid: str, cfg: dict, release_base: str) -> str:
     return f"[{fname}]({release_base.rstrip('/')}/{fname}) — {note}"
 
 
+def _polygons(geometry: dict) -> list:
+    """The polygons (each a list of rings) of a Polygon or MultiPolygon geometry."""
+    kind = geometry.get("type") if isinstance(geometry, dict) else None
+    if kind == "Polygon":
+        return [geometry["coordinates"]]
+    if kind == "MultiPolygon":
+        return list(geometry["coordinates"])
+    raise ValueError(f"boundary_geometry must be a Polygon or MultiPolygon, got {kind!r}")
+
+
 def _bbox(polygons: list) -> dict:
     pts = [pt for poly in polygons for ring in poly for pt in ring]
     lons = [p[0] for p in pts]
@@ -64,13 +67,15 @@ def _bbox(polygons: list) -> dict:
     return {"min_lat": min(lats), "min_lon": min(lons), "max_lat": max(lats), "max_lon": max(lons)}
 
 
-def waterlevel_source(currents_source: dict, regions: dict, release_base: str) -> dict | None:
+def waterlevel_source(currents_source: dict, regions: dict, release_base: str,
+                      attribution: str) -> dict | None:
     """Water-level source for `currents_source`, or None if no region has water level.
 
     `regions` maps region_id -> region config (needs `vertical_datum`; optional
     `datum_method`, and `waterlevel: False` to opt a region out). Only regions
     present in `currents_source["files"]` are emitted, so a water-level file is
-    never advertised without its currents file on the same grid.
+    never advertised without its currents file on the same grid. `attribution`
+    is the licence/credit text of the data provider, added to the description.
     """
     base = release_base.rstrip("/")
     files = []
@@ -99,7 +104,7 @@ def waterlevel_source(currents_source: dict, regions: dict, release_base: str) -
     if not files:
         return None
 
-    polygons = [f["boundary_geometry"]["coordinates"] for f in files]
+    polygons = [p for f in files for p in _polygons(f["boundary_geometry"])]
     tags = [t for t in currents_source.get("tags", []) if t not in ("ocean-currents", "high-density")]
     tags += ["water-level"]
     if any(d == "model_native" for d, _ in resolved):
@@ -112,7 +117,6 @@ def waterlevel_source(currents_source: dict, regions: dict, release_base: str) -
     ]
     if any(d == "model_native" for d, _ in resolved):
         parts.append(_NOT_CHART_DATUM + " Each file states its vertical datum.")
-    attribution = _attribution(currents_source.get("description", ""))
     if attribution:
         parts.append(attribution)
 
@@ -142,11 +146,22 @@ def waterlevel_source(currents_source: dict, regions: dict, release_base: str) -
 
 
 def emit(currents_source: dict, regions: dict, release_base: str,
-         publish_waterlevel: bool) -> list:
-    """What a collector prints: [currents_source] or [currents_source, waterlevel_source]."""
+         publish_waterlevel: bool, attribution: str) -> list:
+    """What a collector prints: [currents_source] or [currents_source, waterlevel_source].
+
+    If the water-level source cannot be built, the currents source is still
+    emitted, with a stub water-level source that generate_index rejects and
+    reports (so the problem is not silent and the currents are never lost).
+    """
     out = [currents_source]
     if publish_waterlevel:
-        wl = waterlevel_source(currents_source, regions, release_base)
+        try:
+            wl = waterlevel_source(currents_source, regions, release_base, attribution)
+        except Exception as e:  # noqa: BLE001
+            msg = f"{type(e).__name__}: {e}"
+            print(f"{currents_source['id']}: water-level source not built: {msg}", file=sys.stderr)
+            wl = {"id": f"{currents_source['id']}_waterlevel", "type": "grib2-waterlevel",
+                  "build_error": msg}
         if wl is not None:
             out.append(wl)
     return out
