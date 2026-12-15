@@ -104,12 +104,13 @@ DEFAULT_RES_DEG = 0.05
 # only 3 more of ~4554 blocks are lost. Less water is the safe direction.
 WL_MIN_DEPTH_M = 0.3
 
-# Curvilinear output times: on the hour within ON_HOUR_TOL_H -> rounded to the
-# hour; otherwise interpolated to whole hours between neighbours closer than
-# MAX_INTERP_GAP_H. Times closer than DUP_TIME_TOL_H count as the same time.
-ON_HOUR_TOL_H = 0.05
+# Curvilinear output times: a record within ON_HOUR_TOL_S of a whole hour is
+# used for that hour as is (NYOFS: always, up to float jitter); other hours are
+# interpolated between neighbours closer than MAX_INTERP_GAP_H. A forecast time
+# within DUP_TIME_TOL_S of a nowcast time is the same time.
+ON_HOUR_TOL_S = 60
 MAX_INTERP_GAP_H = 1.5
-DUP_TIME_TOL_H = 0.05
+DUP_TIME_TOL_S = 60
 
 
 def _regulargrid_name(model_id: str, cycle: str, d: date, hour: int) -> str:
@@ -453,31 +454,36 @@ def _target_grid(bounds: dict, target_res_deg: float) -> tuple:
 
 
 def _merge_nowcast_forecast(recs):
-    """Time-ordered records, a nowcast one dropped when a forecast one lies
-    within DUP_TIME_TOL_H of it (SJROFS: the last nowcast time is the first
-    forecast time)."""
-    fc = [r["t"] for r in recs if r["kind"] == "forecast"]
+    """Time-ordered records. A forecast record within DUP_TIME_TOL_S of a
+    nowcast one is dropped: the nowcast is the assimilated state (SJROFS: the
+    last nowcast time is the first forecast time)."""
+    now = [r["t"] for r in recs if r["kind"] == "nowcast"]
     keep = [r for r in recs
-            if r["kind"] == "forecast" or not any(abs(r["t"] - t) < DUP_TIME_TOL_H for t in fc)]
+            if r["kind"] == "nowcast"
+            or not any(abs(r["t"] - t) * 3600 < DUP_TIME_TOL_S for t in now)]
     return sorted(keep, key=lambda r: r["t"])
 
 
 def _interp_whole_hours(recs, mid):
-    """(hour, record) for every whole hour from ceil(first) to floor(last),
-    linearly interpolated between the two neighbouring records, which must be
-    less than MAX_INTERP_GAP_H apart (else the hour is skipped and printed).
-    Never extrapolates. Interpolates the regridded fields; a cell is valid
-    only if valid at both neighbours (water level likewise)."""
+    """(hour, record) for every whole hour covered by the records. A record
+    within ON_HOUR_TOL_S of the hour is used as is (that hour is never
+    interpolated as well); any other hour is interpolated linearly between its
+    two bracketing records, which must be less than MAX_INTERP_GAP_H apart
+    (else the hour is skipped and printed). Never extrapolates. Interpolates
+    the regridded fields; a cell is valid only if valid at both neighbours
+    (water level likewise)."""
     out = []
     if not recs:
         return out
     ts = np.array([r["t"] for r in recs])
-    for h in range(int(np.ceil(ts[0] - 1e-9)), int(np.floor(ts[-1] + 1e-9)) + 1):
-        k = int(np.searchsorted(ts, h, side="right")) - 1  # ts[k] <= h
-        if abs(ts[k] - h) < 1e-6:
-            out.append((h, recs[k]))
+    tol_h = ON_HOUR_TOL_S / 3600
+    for h in range(int(np.ceil(ts[0] - tol_h)), int(np.floor(ts[-1] + tol_h)) + 1):
+        near = int(np.argmin(np.abs(ts - h)))
+        if abs(ts[near] - h) <= tol_h:
+            out.append((h, recs[near]))
             continue
-        if k + 1 >= len(recs):
+        k = int(np.searchsorted(ts, h, side="right")) - 1  # ts[k] < h
+        if k < 0 or k + 1 >= len(recs):
             continue
         a, b = recs[k], recs[k + 1]
         if b["t"] - a["t"] >= MAX_INTERP_GAP_H:
@@ -647,12 +653,7 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
                     rec["z"], rec["zok"] = z_reg, z_ok
 
     recs = _merge_nowcast_forecast(recs)
-    if recs and all(abs(r["t"] - round(r["t"])) <= ON_HOUR_TOL_H for r in recs):
-        # On the hour (NYOFS, up to a few seconds of float jitter): label each
-        # step with its rounded hour.
-        steps = [(round(r["t"]), r) for r in recs]
-    else:
-        steps = _interp_whole_hours(recs, mid)
+    steps = _interp_whole_hours(recs, mid)
     hrs = [h for h, _ in steps]
     if any(b <= a for a, b in zip(hrs, hrs[1:])):
         raise ValueError(f"{mid}: output hours not strictly increasing: {hrs}")

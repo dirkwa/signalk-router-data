@@ -72,10 +72,10 @@ def _run(tmp_path):
     return ofs.process_curvilinear_model("t", dict(MODEL), D, CYCLE, str(tmp_path))
 
 
-def _rec(t, val=1.0, ok=True, z=None):
+def _rec(t, val=1.0, ok=True, z=None, kind="forecast"):
     a = np.full((2, 2), val)
     m = np.full((2, 2), ok)
-    return dict(t=t, kind="forecast", u=a, v=-a, vu=m, vv=m.copy(),
+    return dict(t=t, kind=kind, u=a, v=-a, vu=m, vv=m.copy(),
                 z=None if z is None else np.full((2, 2), z),
                 zok=None if z is None else m.copy())
 
@@ -154,3 +154,24 @@ def test_dry_hole_inside_wet_hull_gets_no_water_level(tmp_path, fake, capsys):
     for m in cur:
         assert m["ok"][11, 12]
     assert "dry-hole rule removed" in capsys.readouterr().err
+
+
+def test_duplicate_boundary_time_keeps_the_nowcast_record():
+    now, fc = _rec(0.502, 1.0, kind="nowcast"), _rec(0.502 + 30 / 3600, 9.0)
+    far = _rec(0.502 + 120 / 3600, 5.0)
+    out = ofs._merge_nowcast_forecast([now, fc, far])
+
+    assert len(out) == 2 and out[0]["u"][0, 0] == 1.0
+
+
+def test_mixed_on_hour_and_half_hour_records():
+    recs = [_rec(0.0, 1.0), _rec(1.0 + 20 / 3600, 2.0), _rec(1.5, 4.0), _rec(2.5, 6.0),
+            _rec(3.0 - 50 / 3600, 8.0), _rec(4.0, 10.0)]
+    out = ofs._interp_whole_hours(recs, "t")
+    hours = [h for h, _ in out]
+    assert hours == [0, 1, 2, 3, 4]
+    by = dict(out)
+    # on-hour records pass through untouched (same object, no interpolation)
+    assert by[0] is recs[0] and by[1] is recs[1] and by[3] is recs[4] and by[4] is recs[5]
+    # hour 2 lies between 1.5 and 2.5: mean of 4 and 6
+    assert np.allclose(by[2]["u"], 5.0)
