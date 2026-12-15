@@ -452,3 +452,11 @@ def test_currents_source_golden_hash(name, capsys):
         f"The currents source {cur['id']} changed. If you changed a collector's currents "
         f"output on purpose, update tests/currents_sources.sha256.json (a currents change must "
         f"be a visible, reviewed change).")
+
+
+def test_release_notes_cell_bad_config_never_raises(capsys):
+    from catalog_waterlevel import release_notes_cell
+    assert release_notes_cell("r1", {"vertical_datum": "bogus"}, "https://x") == "—"
+    assert release_notes_cell("r1", {"vertical_datum": "model_native",
+                                     "datum_method": "model_mdt"}, "https://x") == "—"
+    assert "warning" in capsys.readouterr().err

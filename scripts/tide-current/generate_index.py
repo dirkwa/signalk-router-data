@@ -247,8 +247,18 @@ def _validate_separation(src: dict) -> list[str]:
                 errors.append(f"  {where}: unknown {name} {v!r}")
         if _known_datum(frm) and frm == to:
             errors.append(f"  {where}: from_datum equals to_datum")
-        if _known_datum(to):
-            errors.extend(_check_datum_method(to, entry.get("datum_method"), where))
+        # The method may be one allowed for either end, so a reverse grid
+        # (lat -> msl from a tide model) is valid too. "raw" is never a
+        # separation: it means "no conversion".
+        method = entry.get("datum_method")
+        if not _known_method(method):
+            errors.append(f"  {where}: unknown datum_method {method!r}")
+        elif method == "raw":
+            errors.append(f"  {where}: datum_method 'raw' is not a separation")
+        elif _known_datum(frm) and _known_datum(to) and \
+                method not in METHODS_FOR_DATUM[frm] + METHODS_FOR_DATUM[to]:
+            errors.append(f"  {where}: datum_method {method!r} is not allowed between "
+                          f"{frm!r} and {to!r}")
         key = (str(entry.get("region_id")), str(frm), str(to))
         if key in seen:
             errors.append(f"  {where}: duplicate grid for region {key[0]!r} {frm!r} -> {to!r}")

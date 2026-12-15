@@ -211,7 +211,8 @@ def test_good_separation_source():
     ({"sha256": "xyz"}, "sha256"),
     ({"size_bytes": 0}, "size_bytes"),
     ({"size_bytes": True}, "size_bytes"),
-    ({"datum_method": "raw"}, "not allowed"),
+    ({"datum_method": "raw"}, "not a separation"),
+    ({"datum_method": "provider_field"}, "not allowed"),
     ({"datum_method": None}, "unknown datum_method"),
     ({"region_id": ""}, "region_id"),
 ])
@@ -446,3 +447,16 @@ def test_template_file_fields_required(field, value, needle):
     else:
         f[field] = value
     assert any(needle in e for e in errors_of(wl_source([f])))
+
+
+@pytest.mark.parametrize("frm,to,method,ok", [
+    ("msl", "lat", "tide_model_grid", True),
+    ("lat", "msl", "tide_model_grid", True),        # reverse grid
+    ("model_native", "msl", "model_mdt", True),     # per-region model grid
+    ("msl", "lat", "raw", False),                   # raw is no separation
+    ("model_native", "msl", "raw", False),
+    ("msl", "lat", "provider_field", False),        # allowed for neither end
+])
+def test_separation_method_either_end(frm, to, method, ok):
+    errs = errors_of(sep_source(from_datum=frm, to_datum=to, datum_method=method))
+    assert (not errs) == ok, errs

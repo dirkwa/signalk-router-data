@@ -1123,7 +1123,7 @@ function openDetailModal(item) {
       oStrong.textContent = 'Other GRIB apps: ';
       other.append(
         oStrong,
-        'Standard WMO GRIB2 sea surface height (discipline 10, category 3, parameter 1), one message per hour, on the same grid as the currents of this region. Support for this parameter varies by app; the file is a model level, not a chart depth.'
+        'Standard WMO GRIB2 sea surface height (discipline 10, category 3, parameter 1), one message per forecast step (the same steps as the currents of this region, hourly for most models), on the same grid as the currents of this region. Support for this parameter varies by app; the file is a model level, not a chart depth.'
       );
     } else if (item.type === 'grib2') {
       oStrong.textContent = 'Use in OpenCPN, qtVlm, XyGrib & other GRIB apps: ';

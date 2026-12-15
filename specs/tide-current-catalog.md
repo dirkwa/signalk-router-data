@@ -331,7 +331,7 @@ files (section 3.3, "Static File") with these extra fields:
 | `region_id` | String | Yes | The region whose water-level file this grid belongs to |
 | `from_datum` | String | Yes | Datum of the level to convert from |
 | `to_datum` | String | Yes | Datum of the result |
-| `datum_method` | String | Yes | How the separation was derived (allowed with `to_datum` as in section 9.2) |
+| `datum_method` | String | Yes | How the separation was derived: a method allowed (section 9.2) for `from_datum` or for `to_datum`, never `raw`. A `model_native` end is allowed: each grid belongs to one region's model grid |
 
 Each file is one GRIB2 message on the same grid as the water-level file that points to it.
 `from_datum` and `to_datum` differ, and a source has at most one grid per `region_id`, `from_datum`

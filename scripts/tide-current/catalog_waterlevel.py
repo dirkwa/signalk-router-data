@@ -44,7 +44,13 @@ def release_notes_cell(rid: str, cfg: dict, release_base: str) -> str:
     """Markdown cell for the release-notes "Water level" column."""
     if cfg.get("waterlevel", True) is False:
         return "—"
-    datum, _ = _datum_of(rid, cfg)
+    try:
+        datum, _ = _datum_of(rid, cfg)
+    except ValueError as e:
+        # Bad water-level config must never fail the release-notes step,
+        # which runs before the currents upload.
+        print(f"warning: release notes: {e}; water-level cell left empty", file=sys.stderr)
+        return "—"
     fname = wl_filename(rid, datum)
     note = "model level (not chart datum)" if datum == "model_native" else f"datum: {datum}"
     return f"[{fname}]({release_base.rstrip('/')}/{fname}) — {note}"
