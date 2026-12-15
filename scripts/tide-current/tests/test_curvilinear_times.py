@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Licensed under the GNU General Public License v3.0 or later.
 """Curvilinear OFS output times (router-data #41): half-hour models (SJROFS) are
-interpolated to whole hours, on-hour models (NYOFS) keep the rounding path, and
+interpolated to whole hours, records on the hour (NYOFS) pass through unchanged, and
 dry holes inside the wet hull get no water level."""
 
 from datetime import date

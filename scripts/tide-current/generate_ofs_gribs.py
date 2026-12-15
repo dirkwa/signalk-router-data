@@ -109,11 +109,11 @@ WL_MIN_DEPTH_M = 0.3
 # interpolated between neighbours closer than MAX_INTERP_GAP_H. A forecast time
 # within DUP_TIME_TOL_S of a nowcast time is the same time.
 ON_HOUR_TOL_S = 60
-MAX_INTERP_GAP_H = 1.5
 # Linear interpolation in time smooths extremes by at most A*(w*dt)^2/8, about
 # 3 % of the tidal amplitude for dt = 1 h and M2: near low water a little more
 # water (~1 cm for SJROFS), well inside the WL_MIN_DEPTH_M margin and far better
 # than labelling half-hour data with the nearest hour.
+MAX_INTERP_GAP_H = 1.5
 DUP_TIME_TOL_S = 60
 
 
