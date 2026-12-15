@@ -93,6 +93,12 @@ _thredds_ok = True
 # Fallback target resolution used only if a model in MODELS is missing
 # target_res_deg — every current model sets it explicitly (see nos_ofs.py).
 DEFAULT_RES_DEG = 0.05
+# Water level is only taken where the water is deeper than this (zeta + bathymetry,
+# m): about ROMS' Dcrit (the wet/dry threshold). A dry ROMS cell keeps zeta at
+# the bed level, and the regulargrid interpolation can still give it finite
+# near-zero u/v, so "finite currents" does not mean wet (live CIOFS: ~1400 such
+# native cells, some pooled blocks made only of them).
+WL_MIN_DEPTH_M = 0.1
 
 
 def _regulargrid_name(model_id: str, cycle: str, d: date, hour: int) -> str:
@@ -175,6 +181,21 @@ def _extract_zeta(ds: xr.Dataset) -> np.ndarray:
     return ds["zeta"].isel(time=0).values.astype(np.float64)
 
 
+def _extract_depth(ds: xr.Dataset, shape, what: str, name: str, mid: str):
+    """Bathymetry (m, positive down) on the model grid, or None when the
+    variable is absent, unreadable or of another shape (printed once; water
+    level then falls back to "finite currents" as its only wet test)."""
+    try:
+        depth = ds[name].values.astype(np.float64)
+        if depth.shape != tuple(shape):
+            raise ValueError(f"shape {depth.shape} differs from {tuple(shape)}")
+        return depth
+    except Exception as e:
+        print(f"    {mid}: no usable {name} ({type(e).__name__}: {e}); {what} "
+              f"is not checked for dry cells", file=sys.stderr)
+        return None
+
+
 def _native_spacing(lat: np.ndarray, lon: np.ndarray, mid: str) -> float:
     """Native grid spacing in degrees, verifying lat and lon spacing agree
     (block pooling below assumes a single uniform step works for both
@@ -219,6 +240,7 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
     out = os.path.join(out_dir, f"{mid}_currents.grb2")
 
     mask = None  # native-resolution, flip-applied land/sea mask
+    bathy = None  # same grid and flips: bathymetry, for the water-level wet test
     pool_step = None
     flip_j = flip_i = False
     lat_p = lon_p = None
@@ -246,6 +268,8 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                 # fetched exactly once, not re-downloaded per file.
                 lat, lon, mask = _extract_grid(ds)
                 nr = _native_spacing(lat, lon, mid)
+                bathy = (_extract_depth(ds, mask.shape, "water level", "h", mid)
+                         if waterlevel else None)
 
                 # Defensive: encode as ascending south->north / west->east
                 # regardless of the source's storage order (regulargrid
@@ -258,11 +282,15 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                     lat = lat[::-1, :]
                     lon = lon[::-1, :]
                     mask = mask[::-1, :]
+                    if bathy is not None:
+                        bathy = bathy[::-1, :]
                 flip_i = lat.shape[1] > 1 and lon[0, -1] < lon[0, 0]
                 if flip_i:
                     lat = lat[:, ::-1]
                     lon = lon[:, ::-1]
                     mask = mask[:, ::-1]
+                    if bathy is not None:
+                        bathy = bathy[:, ::-1]
 
                 target_res = m.get("target_res_deg", DEFAULT_RES_DEG)
                 pool_step = _pool_step(nr, target_res)
@@ -335,8 +363,11 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                 # "zeta finite exactly where u is" fact does not hold for every
                 # model.) Pooling them would bias the pooled cells that also
                 # have currents.
-                z_p, count_z = _pool_weighted(
-                    z, valid_u & valid_v & np.isfinite(z), pool_step)
+                wl_wet = valid_u & valid_v & np.isfinite(z)
+                if bathy is not None:
+                    # Finite u/v are not enough either: see WL_MIN_DEPTH_M.
+                    wl_wet &= (z + bathy) > WL_MIN_DEPTH_M
+                z_p, count_z = _pool_weighted(z, wl_wet, pool_step)
             except Exception as e:
                 if not wl_noted:
                     print(f"    zeta unusable at +{h:03d}h ({type(e).__name__}: {e}); "
@@ -445,7 +476,9 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
             u_all = ds["u"].isel(sigma=sigma_idx).values.astype(np.float64)
             v_all = ds["v"].isel(sigma=sigma_idx).values.astype(np.float64)
             zeta_all = None
+            depth = None
             if waterlevel:
+                depth = _extract_depth(ds, wet.shape, "water level", "depth", mid)
                 try:
                     zeta_all = ds["zeta"].values.astype(np.float64)
                     if zeta_all.shape != (len(times),) + wet.shape:
@@ -511,6 +544,8 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
                 # zeta finite on dry cells, see process_model); the clip to the
                 # currents mask stays as a safety net for the hull difference.
                 wl_points = valid & np.isfinite(z)
+                if depth is not None:
+                    wl_points &= (z + depth) > WL_MIN_DEPTH_M
                 z_reg = None
                 if wl_points.sum() < 3:
                     print(f"    {kind} {step:+d}h: fewer than 3 valid zeta points", file=sys.stderr)

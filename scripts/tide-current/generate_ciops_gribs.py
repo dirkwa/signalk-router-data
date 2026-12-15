@@ -182,8 +182,11 @@ def _read_ssh(data: bytes, label: str) -> tuple:
     return lat, lon, arr
 
 
-def _nan_axis(a):
-    return np.ma.filled(np.ma.masked_invalid(np.ma.asarray(a, dtype=np.float64)), np.nan)
+def _raw_axis(a):
+    """The stored coordinate values, ignoring the mask: two files whose
+    latitude has different valid_min/max mask different entries of the same
+    values, which must not read as a different grid."""
+    return np.asarray(np.ma.getdata(a), dtype=np.float64)
 
 
 def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
@@ -218,8 +221,10 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
         return h, ux, vy, sb
 
     with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
-        # map() yields in submission order, so hours stay ascending while
-        # downloads run ahead in parallel; each pair is dropped once cut.
+        # map() yields in submission order, so hours stay ascending. It submits
+        # every hour at once, so finished downloads wait in memory (at most one
+        # hour's files per hour not yet cut, ~2 MB each for CIOPS-East) until
+        # the loop below reaches them; the bytes are dropped once cut.
         for h, xb, yb, sb in pool.map(fetch_hour, hours):
             lat, lon, u = _read_component(xb, "vozocrtx", label)
             lat_v, lon_v, v = _read_component(yb, "vomecrty", label)
@@ -263,13 +268,14 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
             # error) or the whole domain (grid mismatch), never the currents.
             try:
                 lat_z, lon_z, z = _read_ssh(sb, label)
-                # Same axes as this hour's velocity file (masked -> NaN), within
-                # a hundredth of a cell: lengths alone would not catch a shift.
+                # Same axes as this hour's velocity file (raw values, mask
+                # ignored), within a hundredth of a cell: lengths alone would
+                # not catch a shift.
                 if len(lat_z) != grid["nlat"] or len(lon_z) != grid["nlon"] \
                         or z.shape != (grid["nlat"], grid["nlon"]) \
-                        or not (np.allclose(_nan_axis(lat_z), _nan_axis(lat), rtol=0,
+                        or not (np.allclose(_raw_axis(lat_z), _raw_axis(lat), rtol=0,
                                             atol=0.01 * grid["inc_lat"], equal_nan=True)
-                                and np.allclose(_nan_axis(lon_z), _nan_axis(lon), rtol=0,
+                                and np.allclose(_raw_axis(lon_z), _raw_axis(lon), rtol=0,
                                                 atol=0.01 * grid["inc_lon"], equal_nan=True)):
                     print(f"  {label}: sea surface height grid ({z.shape}, {len(lat_z)}x"
                           f"{len(lon_z)}) differs from the velocity grid "

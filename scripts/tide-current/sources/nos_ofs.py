@@ -81,8 +81,9 @@ GREAT_LAKES_MIN_TIDAL_STD_M = 0.001
 # vertical_datum "model_native": zeta is tagged as the raw model field. Its
 # long_name ("free-surface referenced to mean sea level") is identical in ROMS
 # and FVCOM files, including the Great Lakes, so it is not trusted as an MSL
-# reference. clip_wl_to_currents (curvilinear models): the zeta and u/v point
-# hulls can differ by a cell, so water level is clipped to the currents mask.
+# reference. clip_wl_to_currents (curvilinear models): a safety net. Water
+# level is regridded only from cells that have currents, so its hull lies inside
+# the currents' hull; the clip still guarantees it never leaves the currents mask.
 #
 # target_res_deg: the per-model output grid resolution that
 # generate_ofs_gribs.py block-pools the native model grid down to. Chosen

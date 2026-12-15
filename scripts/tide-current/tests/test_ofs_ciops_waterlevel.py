@@ -96,7 +96,8 @@ def _hour_of(url):
     return int(url.split(".regulargrid.f")[1][:3])
 
 
-def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), dry_zeta=None):
+def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), dry_zeta=None,
+                 shallow=False, no_h=False):
     lat1 = 37.0 + SPACING * np.arange(NY)
     lon1 = -122.0 + SPACING * np.arange(NX)
     lat, lon = np.meshgrid(lat1, lon1, indexing="ij")
@@ -119,6 +120,13 @@ def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), d
         for jj, ii in ((8, 8), (8, 9), (9, 8), (9, 9), (2, 2)):
             u[jj, ii] = v[jj, ii] = np.nan
             z[jj, ii] = dry_zeta
+    bathy = np.full((NY, NX), 10.0)
+    if shallow:
+        # Finite u/v on cells that are dry in ROMS: zeta = bed level + 5 cm.
+        # Rows/cols 10-11 are a whole 2x2 block, (2, 2) one cell of a block
+        # whose other three cells are wet.
+        for jj, ii in ((10, 10), (10, 11), (11, 10), (11, 11), (2, 2)):
+            z[jj, ii] = -bathy[jj, ii] + 0.05
     if h in nan_zeta_hours:
         z[:] = np.nan
     data = {
@@ -129,6 +137,8 @@ def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), d
     }
     if zeta is not None:
         data["zeta"] = (("time", "ny", "nx"), z[None])
+    if not no_h:
+        data["h"] = (("ny", "nx"), bathy)
     ds = xr.Dataset(data)
     if desc_lat:
         ds = ds.isel(ny=slice(None, None, -1))
@@ -258,6 +268,27 @@ def test_regular_missing_currents_hour_is_not_a_waterlevel_hour(tmp_path, fake_r
     _check_pair(tmp_path, "t", [1, 2, 3, 4, 5, 7, 8, 9, 10])
 
 
+def test_regular_dry_cells_with_finite_currents_are_not_water(tmp_path, fake_regular):
+    fake_regular["kw"] = {"shallow": True}
+    path, wl_ok = _run_regular(tmp_path)
+    assert wl_ok
+    cur, wl = _check_pair(tmp_path, "t", list(range(1, 11)))
+    for m, c in zip(wl, [c for c in cur if c["par"] == 2]):
+        assert c["ok"][5, 5] and not m["ok"][5, 5]  # whole block of dry cells: currents only
+        base = _regular_ds(m["step"])["zeta"].values[0]
+        expect = base[[2, 3, 3], [3, 2, 3]].mean()  # the wet cells of the mixed block
+        assert m["ok"][1, 1] and abs(m["vals"][1, 1] - expect) < 0.01
+        assert m["vals"][m["ok"]].min() > -1.0
+
+
+def test_regular_without_h_falls_back_to_finite_currents(tmp_path, fake_regular, capsys):
+    fake_regular["kw"] = {"no_h": True}
+    path, wl_ok = _run_regular(tmp_path)
+    assert wl_ok
+    _check_pair(tmp_path, "t", list(range(1, 11)))
+    assert capsys.readouterr().err.count("no usable h") == 1
+
+
 def test_regular_waterlevel_is_stored_as_float32(tmp_path, fake_regular, monkeypatch):
     seen = _spy_write(monkeypatch)
     _run_regular(tmp_path)
@@ -305,7 +336,8 @@ def test_regular_waterlevel_float32_storage_still_decodes_within_packing(tmp_pat
 CNY, CNX = 20, 20
 
 
-def _curv_ds(kind, *, with_zeta=True, drop_u_corners=False, zeta_extra=False):
+def _curv_ds(kind, *, with_zeta=True, drop_u_corners=False, zeta_extra=False,
+             shallow=False, no_depth=False):
     j, i = np.meshgrid(np.arange(CNY), np.arange(CNX), indexing="ij")
     lon = -74.0 + 0.01 * i + 0.002 * j
     lat = 40.0 + 0.01 * j + 0.001 * i
@@ -325,6 +357,9 @@ def _curv_ds(kind, *, with_zeta=True, drop_u_corners=False, zeta_extra=False):
             u[:, :, jj, ii] = np.nan
     z = 0.5 * np.sin(hours[:, None, None] / 2.0 + 0.3) * (1 + 0.01 * i)[None]
     z[:, ~wet] = np.nan
+    depth = np.full((CNY, CNX), 10.0)
+    if shallow:  # finite u/v, zeta at the bed level + 5 cm (dry)
+        z[:, 10, 2] = z[:, 11, 2] = z[:, 10, 3] = -10.0 + 0.05
     if drop_u_corners:
         z[:, [0, 0, 19, 19], [0, 19, 0, 19]] = 9.0  # finite zeta where there are no currents
     data = {
@@ -334,6 +369,8 @@ def _curv_ds(kind, *, with_zeta=True, drop_u_corners=False, zeta_extra=False):
     }
     if with_zeta:
         data["zeta"] = (("time", "ny", "nx"), z)
+    if not no_depth:
+        data["depth"] = (("ny", "nx"), depth)
     return xr.Dataset(data, coords={"time": times})
 
 
@@ -383,6 +420,23 @@ def test_curvilinear_zeta_on_cells_without_currents_does_not_leak(tmp_path, fake
     assert "clipped" not in capsys.readouterr().err
     _, wl = _check_pair(tmp_path, "t", list(range(-5, 9)))
     assert all(np.abs(m["vals"][m["ok"]]).max() < 1.0 for m in wl)
+
+
+def test_curvilinear_dry_cells_with_finite_currents_are_not_water(tmp_path, fake_curv):
+    fake_curv["kw"] = {"shallow": True}
+    path, wl_ok = _run_curv(tmp_path)
+    assert wl_ok
+    _, wl = _check_pair(tmp_path, "t", list(range(-5, 9)))
+    # interpolating towards -9.95 m would show up near the dry cells
+    assert all(m["vals"][m["ok"]].min() > -1.0 for m in wl)
+
+
+def test_curvilinear_without_depth_falls_back(tmp_path, fake_curv, capsys):
+    fake_curv["kw"] = {"no_depth": True}
+    path, wl_ok = _run_curv(tmp_path)
+    assert wl_ok
+    _check_pair(tmp_path, "t", list(range(-5, 9)))
+    assert "no usable depth" in capsys.readouterr().err
 
 
 def test_curvilinear_waterlevel_is_stored_as_float32(tmp_path, fake_curv, monkeypatch):
@@ -481,14 +535,18 @@ def _nc_bytes(var, field, **kw):
         return _nc_bytes_unlocked(var, field, **kw)
 
 
-def _nc_bytes_unlocked(var, field, *, lat=None, lon=None, fill=True, fill_value=1e20):
+def _nc_bytes_unlocked(var, field, *, lat=None, lon=None, fill=True, fill_value=1e20,
+                       lat_valid=None):
     lat = 44.0 + 0.02 * np.arange(field.shape[0]) if lat is None else lat
     lon = -67.0 + 0.03 * np.arange(field.shape[1]) if lon is None else lon
     nc = netCDF4.Dataset("mem.nc", mode="w", memory=1 << 16)
     nc.createDimension("time", 1)
     nc.createDimension("latitude", len(lat))
     nc.createDimension("longitude", len(lon))
-    nc.createVariable("latitude", "f8", ("latitude",))[:] = lat
+    latv = nc.createVariable("latitude", "f8", ("latitude",))
+    if lat_valid:
+        latv.valid_min, latv.valid_max = lat_valid
+    latv[:] = lat
     nc.createVariable("longitude", "f8", ("longitude",))[:] = lon
     kw = {"fill_value": fill_value} if fill else {}
     v = nc.createVariable(var, "f4", ("time", "latitude", "longitude"), **kw)
@@ -512,6 +570,7 @@ CREGION = {
 class FakeDatamart:
     def __init__(self, **kw):
         self.kw = kw
+        self.gate = None
         self.missing = set()      # hours without an SSH file
         self.urls = []
 
@@ -541,7 +600,10 @@ class FakeDatamart:
                 z = np.pad(z, ((0, 0), (0, 1)), constant_values=np.nan)
             if self.kw.get("unmasked_fill"):
                 return _nc_bytes("sossheig", z, fill=False)
-            return _nc_bytes("sossheig", z, lat=lat, lon=lon)
+            if h == 3 and self.gate is not None:
+                self.gate.wait(10)  # the domain's water level is given up meanwhile
+            return _nc_bytes("sossheig", z, lat=lat, lon=lon,
+                             lat_valid=self.kw.get("ssh_lat_valid"))
         u = rng.normal(size=(CLAT, CLON))
         u[~wet] = np.nan
         var = "vozocrtx" if "VelocityX" in url else "vomecrty"
@@ -796,3 +858,28 @@ def test_ciops_waterlevel_is_stored_as_float32(tmp_path, datamart, monkeypatch):
     seen = _spy_write(monkeypatch)
     _run_ciops(tmp_path)
     assert seen and all(f.dtype == np.float32 for f in seen[0]["wl"])
+
+
+def test_ciops_different_masking_of_the_same_axis_is_not_a_mismatch(tmp_path, datamart):
+    # The SSH latitude has a valid range that masks its end entries, the
+    # velocity files do not: same coordinates, different mask.
+    datamart.install(ssh_lat_valid=(44.05, 44.2))
+    path, wl_ok = _run_ciops(tmp_path)["t"]
+    assert wl_ok
+    _check_pair(tmp_path, "t", list(range(1, 11)))
+
+
+def test_ciops_stops_fetching_ssh_once_waterlevel_is_given_up(tmp_path, datamart, monkeypatch):
+    import types
+    gate = threading.Event()
+    datamart.install(shifted_lat=True)
+    datamart.gate = gate
+    # One download worker, and the fetch of hour 3 waits until the main thread
+    # has given up water level (it sets the domain's event): hours 1-3 can fetch
+    # SSH, no later hour may.
+    monkeypatch.setattr(ciops, "DOWNLOAD_WORKERS", 1)
+    monkeypatch.setattr(ciops, "threading", types.SimpleNamespace(Event=lambda: gate))
+    path, wl_ok = _run_ciops(tmp_path, hours=list(range(1, 21)))["t"]
+    assert path and not wl_ok
+    ssh_hours = sorted(_hour_from_url(u) for u in datamart.urls if "SeaSfcHeight" in u)
+    assert ssh_hours and max(ssh_hours) <= 3  # 3 only if the worker got there first
