@@ -5,6 +5,7 @@
 cmems_common.subset is replaced by a stand-in that writes synthetic NetCDF
 files shaped like the CMEMS subsets (no network, no copernicusmarine)."""
 
+import os
 import numpy as np
 import pytest
 import xarray as xr
@@ -293,3 +294,20 @@ def test_small_signal_passes_real_thresholds(monkeypatch, tmp_path, key):
     (tmp_path / "default").mkdir()
     path, wl_ok = gen.process_region("t", region, str(tmp_path / "default"))
     assert wl_ok is False
+
+
+@gens
+def test_cleanup_error_keeps_waterlevel_result(monkeypatch, tmp_path, key):
+    """A failing removal of the temporary NetCDF is logged; the region keeps
+    its currents and its water-level result."""
+    gen, region = _setup(monkeypatch, key, FakeSubset(GENS[key][1], cur_depth=_currents_depth(key)))
+    real_remove = os.remove
+
+    def remove(path):
+        if os.path.basename(path).endswith("_wl_raw.nc"):
+            raise OSError("busy")
+        real_remove(path)
+
+    monkeypatch.setattr(cmems_common.os, "remove", remove)
+    path, wl_ok = gen.process_region("t", region, str(tmp_path))
+    assert path == str(tmp_path / "t_currents.grb2") and wl_ok

@@ -260,3 +260,15 @@ def test_run_regions_unknown_region(tmp_path):
     outcomes = {"a": (True, True)}
     assert _run(tmp_path, outcomes, regions="a,zzz") == 0
     assert _run(tmp_path, outcomes, regions="a,zzz", unknown_is_failure=True) == 2
+
+
+def test_nan_coordinate_drops_waterlevel(capsys):
+    """A NaN coordinate makes the difference NaN; it must fail the grid check."""
+    arr = _arrays()
+    ds = _wl()
+    lat = ds["latitude"].values.copy()
+    lat[0] = np.nan
+    ds = ds.assign_coords(latitude=lat)
+    cc.attach_waterlevel(arr, ds, "t", "zos")
+    assert arr["wl"] is None
+    assert "grid differs" in capsys.readouterr().err

@@ -185,7 +185,8 @@ def attach_waterlevel(arr, wl_ds, rid, wl_var, cfg=None):
     atol = 1e-3 * min(incs) if incs else 1e-6
     dlat = float(np.max(np.abs(lat - arr["lat"])))
     dlon = float(np.max(np.abs(lon - arr["lon"])))
-    if dlat > atol or dlon > atol:
+    # Written as "not <=" so a NaN coordinate (NaN difference) fails too.
+    if not (dlat <= atol and dlon <= atol):
         return drop(f"{wl_var} grid differs from the currents grid "
                     f"(max |dlat| {dlat:.2e}, max |dlon| {dlon:.2e} deg, tolerance {atol:.1e})")
 
@@ -270,8 +271,13 @@ def waterlevel_from_request(rid, r, arr, out_dir, wl_var, request, prepare=None)
         traceback.print_exc()
         return False
     finally:
-        if os.path.exists(nc_path):
-            os.remove(nc_path)
+        # A failed cleanup must not turn a written currents file into a
+        # failed region: log it and keep the water-level result.
+        try:
+            if os.path.exists(nc_path):
+                os.remove(nc_path)
+        except OSError as e:
+            print(f"  {rid}: could not remove {nc_path}: {e}", file=sys.stderr)
 
 
 def run_regions(regions, process_region, args, unknown_is_failure=False):
