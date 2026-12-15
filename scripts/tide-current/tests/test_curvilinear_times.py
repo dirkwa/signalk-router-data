@@ -34,7 +34,7 @@ def _times(hours):
     return REF + np.round(np.array(hours) * 3.6e12).astype("timedelta64[ns]")
 
 
-def _ds(hours, *, patch=False):
+def _ds(hours, *, patch=False, no_depth=False, uv_hole=False):
     j, i = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
     lon = -74.0 + 0.01 * i + 0.002 * j
     lat = 40.0 + 0.01 * j + 0.001 * i
@@ -48,12 +48,19 @@ def _ds(hours, *, patch=False):
     if patch:
         z = z.copy()
         z[:, 9:12, 9:12] = -10.0 + 0.05
-    return xr.Dataset({
+    ds = xr.Dataset({
         "lon": (("ny", "nx"), lon), "lat": (("ny", "nx"), lat),
         "mask": (("ny", "nx"), np.ones((N, N), np.int8)),
         "u": (("time", "sigma", "ny", "nx"), u), "v": (("time", "sigma", "ny", "nx"), v),
         "zeta": (("time", "ny", "nx"), z), "depth": (("ny", "nx"), depth),
     }, coords={"time": _times(hours)})
+    if uv_hole:  # no currents and zeta +3 m on a patch inside the wet hull
+        for k in ("u", "v"):
+            ds[k][:, :, 9:12, 9:12] = np.nan
+        ds["zeta"][:, 9:12, 9:12] = 3.0
+    if no_depth:
+        ds = ds.drop_vars("depth")
+    return ds
 
 
 @pytest.fixture
@@ -129,7 +136,7 @@ def test_interp_never_extrapolates_and_skips_a_gap(capsys):
     assert "no output at +2h" in capsys.readouterr().err
 
 
-def test_on_hour_times_with_jitter_take_the_rounding_path(tmp_path, fake):
+def test_on_hour_times_with_jitter_pass_through_unchanged(tmp_path, fake):
     exact = tmp_path / "exact"
     jit = tmp_path / "jit"
     exact.mkdir()
@@ -175,3 +182,31 @@ def test_mixed_on_hour_and_half_hour_records():
     assert by[0] is recs[0] and by[1] is recs[1] and by[3] is recs[4] and by[4] is recs[5]
     # hour 2 lies between 1.5 and 2.5: mean of 4 and 6
     assert np.allclose(by[2]["u"], 5.0)
+
+
+def test_hole_without_depth_or_currents_gets_no_water_level(tmp_path, fake):
+    fake["kw"] = {"no_depth": True, "uv_hole": True}
+    path, wl_ok = _run(tmp_path)
+    assert path and wl_ok
+    cur, wl = _check_pair(tmp_path, "t", list(range(-4, 7)))
+    for m in wl:
+        assert not m["ok"][11, 12] and m["ok"][5, 3]
+        assert np.abs(m["vals"][m["ok"]]).max() < 1.0  # no +3 m filled in
+    # the currents are written as before (the hole is filled by griddata there)
+    ref = tmp_path / "ref"
+    ref.mkdir()
+    fake["kw"] = {"no_depth": True, "uv_hole": True}
+    ofs.process_curvilinear_model("t", dict(MODEL), D, CYCLE, str(ref), waterlevel=False)
+    assert (ref / "t_currents.grb2").read_bytes() == (tmp_path / "t_currents.grb2").read_bytes()
+
+
+def test_water_level_error_never_loses_the_currents(tmp_path, fake, monkeypatch, capsys):
+    def boom(*a, **k):
+        raise RuntimeError("forced")
+    monkeypatch.setattr(ofs, "_regrid_zeta", boom)
+    path, wl_ok = _run(tmp_path)
+    assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
+    err = capsys.readouterr().err
+    assert err.count("water level failed") == 1
+    cur = _decode(tmp_path / "t_currents.grb2")
+    assert [m["step"] for m in cur if m["par"] == 2] == list(range(-4, 7))

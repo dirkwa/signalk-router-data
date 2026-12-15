@@ -312,8 +312,9 @@ CURVILINEAR_MODELS = {
         # Output times sit on the half hour with float32 jitter (e.g. +0.502,
         # +1.498, +2.5 h; checked live on the t11z 2026-12-15 files), so the
         # generator interpolates them to whole hours (#41).
-        "nowcast_hours": 6,
-        "forecast_hours": 49,
+        # Output is -4..+48 h on whole hours (release-notes text only).
+        "nowcast_hours": 5,
+        "forecast_hours": 48,
     },
 }
 
