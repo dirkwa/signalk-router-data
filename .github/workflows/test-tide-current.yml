@@ -6,9 +6,11 @@ on:
       - 'scripts/tide-current/**'
       - '.github/workflows/test-tide-current.yml'
   push:
+    branches: [main]
     paths:
       - 'scripts/tide-current/**'
       - '.github/workflows/test-tide-current.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

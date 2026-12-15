@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/tide-current/**'
+      - '!scripts/tide-current/tests/**'
       - 'scripts/requirements-index.txt'
       - 'regions/**/*.utcef'
   schedule:
