@@ -21,6 +21,7 @@
   /* Dataset type colors */
   --type-routing: #34d399;
   --type-grib2: #38bdf8;
+  --type-grib2-waterlevel: #2dd4bf;
   --type-utcef: #f59e0b;
   --type-harmonic: #c084fc;
 }
@@ -43,6 +44,7 @@
   /* Slightly deeper hues for light chart readability */
   --type-routing: #059669;
   --type-grib2: #0284c7;
+  --type-grib2-waterlevel: #0d9488;
   --type-utcef: #d97706;
   --type-harmonic: #9333ea;
 }
@@ -386,6 +388,7 @@ button {
 
 .dot-routing  { background: var(--type-routing); }
 .dot-grib2    { background: var(--type-grib2); }
+.dot-grib2-waterlevel { background: var(--type-grib2-waterlevel); }
 .dot-utcef    { background: var(--type-utcef); }
 .dot-harmonic { background: var(--type-harmonic); }
 
@@ -625,6 +628,7 @@ button {
 
 .badge-routing  { background: rgba(52, 211, 153, 0.16); color: var(--type-routing); }
 .badge-grib2    { background: rgba(56, 189, 248, 0.16); color: var(--type-grib2); }
+.badge-grib2-waterlevel { background: rgba(45, 212, 191, 0.16); color: var(--type-grib2-waterlevel); }
 .badge-utcef    { background: rgba(245, 158, 11, 0.16); color: var(--type-utcef); }
 .badge-harmonic { background: rgba(192, 132, 252, 0.16); color: var(--type-harmonic); }
 .badge-neutral  { background: var(--surface-2); color: var(--text-muted); }
@@ -1126,4 +1130,19 @@ button {
   .map-hint {
     display: none;
   }
+}
+
+/* Water-level datum box in the detail modal */
+.datum-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--type-grib2-waterlevel);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.datum-box .datum-warning {
+  font-weight: 600;
 }

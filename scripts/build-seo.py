@@ -50,6 +50,9 @@ def main() -> None:
     noscript_rows = []
 
     for s in tci.get("sources", []):
+        # Datum separation grids are not listed on the site
+        if s.get("type") == "grib2-datum-separation":
+            continue
         name = s.get("name", s.get("id", ""))
         desc = s.get("description", "")
         stype = s.get("type", "").upper()
@@ -60,7 +63,7 @@ def main() -> None:
             "@type": "Dataset",
             "name": name,
             "description": desc[:400],
-            "encodingFormat": "application/octet-stream" if stype == "GRIB2" else "text/plain",
+            "encodingFormat": "application/octet-stream" if stype in ("GRIB2", "GRIB2-WATERLEVEL") else "text/plain",
             "keywords": s.get("tags", []),
             "url": f"{BASE_URL}?type={quote(s.get('type', ''), safe='')}&q={quote(name, safe='')}",
         }
@@ -149,6 +152,7 @@ def main() -> None:
     urls = [
         BASE_URL,
         f"{BASE_URL}?type=grib2",
+        f"{BASE_URL}?type=grib2-waterlevel",
         f"{BASE_URL}?type=utcef",
         f"{BASE_URL}?catalog=routing",
     ]
