@@ -92,6 +92,20 @@ GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/
 
 DATASET_ID = "cmems_mod_med_phy-cur_anfc_4.2km-2D_PT1H-m"
 
+# Water level (sea surface height above the geoid, m) is a separate dataset on
+# the same grid and hourly step (checked with `copernicusmarine describe`
+# 2026-12-15), so it is requested on its own and attached by
+# cmems_common.attach_waterlevel. Written as `<rid>_wl_native.grb2`
+# (vertical_datum model_native, see waterlevel.py).
+WL_DATASET_ID = "cmems_mod_med_phy-ssh_anfc_4.2km-2D_PT1H-m"
+WL_VARIABLE = "zos"
+
+# "Signal is alive" floor for the water-level check (it catches a frozen or
+# constant field, not a wrong tide). The tide is only ~0.1 m over most of the
+# Mediterranean, so the 0.05 m default would fail correct data. Starting
+# value: tune from the logged median std.
+MIN_TIDAL_STD_M = 0.01
+
 # target_res_deg: native resolution, square (see module docstring) —
 # regions sized to keep native point counts modest rather than pooling,
 # same choice as CMEMS IBI/NWS.
@@ -103,6 +117,8 @@ REGIONS = {
         "bounds": {"min_lat": 35.7, "max_lat": 37.0, "min_lon": -5.5, "max_lon": -1.0},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_balearics_costa": {
         "name": "Balearics, Costa Blanca & Costa Brava",
@@ -111,6 +127,8 @@ REGIONS = {
         "bounds": {"min_lat": 36.8, "max_lat": 42.5, "min_lon": -1.3, "max_lon": 4.5},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_gulf_lion": {
         "name": "Gulf of Lion & French Riviera",
@@ -119,6 +137,8 @@ REGIONS = {
         "bounds": {"min_lat": 41.0, "max_lat": 44.0, "min_lon": 3.0, "max_lon": 9.5},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_liguria_nw_italy": {
         "name": "Liguria & NW Italy",
@@ -127,6 +147,8 @@ REGIONS = {
         "bounds": {"min_lat": 42.0, "max_lat": 44.5, "min_lon": 8.0, "max_lon": 11.0},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_tyrrhenian": {
         "name": "Tyrrhenian Sea (Sardinia, Corsica & Naples)",
@@ -135,6 +157,8 @@ REGIONS = {
         "bounds": {"min_lat": 38.0, "max_lat": 43.0, "min_lon": 8.0, "max_lon": 15.0},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_sicily_malta": {
         "name": "Sicily & Malta",
@@ -143,6 +167,8 @@ REGIONS = {
         "bounds": {"min_lat": 35.5, "max_lat": 38.5, "min_lon": 10.5, "max_lon": 16.0},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_adriatic": {
         "name": "Adriatic Sea",
@@ -151,6 +177,8 @@ REGIONS = {
         "bounds": {"min_lat": 39.5, "max_lat": 45.9, "min_lon": 12.0, "max_lon": 20.0},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_ionian": {
         "name": "Ionian Sea (Western Greece & Puglia)",
@@ -159,6 +187,8 @@ REGIONS = {
         "bounds": {"min_lat": 36.0, "max_lat": 40.0, "min_lon": 15.5, "max_lon": 22.3},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_aegean": {
         "name": "Aegean Sea",
@@ -167,6 +197,8 @@ REGIONS = {
         "bounds": {"min_lat": 34.5, "max_lat": 41.0, "min_lon": 21.8, "max_lon": 28.5},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
     "med_turkey_east": {
         "name": "Turkish Coast & Eastern Mediterranean",
@@ -175,6 +207,8 @@ REGIONS = {
         "bounds": {"min_lat": 34.0, "max_lat": 40.5, "min_lon": 26.0, "max_lon": 36.2},
         "target_res_deg": 0.04166667002172143,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     },
 }
 

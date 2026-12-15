@@ -105,6 +105,15 @@ GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/
 
 DATASET_ID = "cmems_mod_nws_phy-cur_anfc_1.5km-2D_PT1H-i"
 
+# Water level (sea surface height above the geoid, m) is a separate dataset on
+# the same grid and hourly step (checked with `copernicusmarine describe`
+# 2026-12-15), so it is requested on its own and attached by
+# cmems_common.attach_waterlevel. Not the detided `...-2D-detided_PT1H-i`
+# dataset: that has the tide removed. Written as `<rid>_wl_native.grb2`
+# (vertical_datum model_native, see waterlevel.py).
+WL_DATASET_ID = "cmems_mod_nws_phy-ssh_anfc_1.5km-2D_PT1H-i"
+WL_VARIABLE = "zos"
+
 # target_res_lat_deg / target_res_lon_deg: native resolution, non-square
 # (see module docstring) — regions are sized to keep native point counts
 # modest rather than pooling, same choice as CMEMS IBI.
@@ -117,6 +126,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_solent": {
         "name": "Solent & Central Channel",
@@ -126,6 +136,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_dover_strait": {
         "name": "Dover Strait & Eastern Channel",
@@ -135,6 +146,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_irish_sea": {
         "name": "Irish Sea, Bristol Channel & North Channel",
@@ -144,6 +156,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_ireland_south": {
         "name": "South Ireland (Cork, Kerry & Shannon)",
@@ -153,6 +166,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_ireland_north": {
         "name": "West & Northwest Ireland (Galway & Donegal)",
@@ -162,6 +176,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_scotland_clyde": {
         "name": "Firth of Clyde & Southern Hebrides",
@@ -171,6 +186,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_scotland_north": {
         "name": "Northern Hebrides & NW Scotland",
@@ -180,6 +196,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_uk_thames": {
         "name": "Thames Estuary & East Anglia",
@@ -189,6 +206,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_uk_ne_england": {
         "name": "NE England (Humber to Northumberland)",
@@ -198,6 +216,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_uk_scotland_e": {
         "name": "East Scotland & Firth of Forth",
@@ -207,6 +226,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "nws_orkney_shetland": {
         "name": "Orkney, Shetland & Pentland Firth",
@@ -216,6 +236,7 @@ REGIONS = {
         "target_res_lat_deg": 0.013513511183571681,
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
 }
 
