@@ -102,9 +102,9 @@ WL_VARIABLE = "zos"
 
 # "Signal is alive" floor for the water-level check (it catches a frozen or
 # constant field, not a wrong tide). The tide is only ~0.1 m over most of the
-# Mediterranean, so the 0.05 m default would fail correct data. Starting
-# value: tune from the logged median std.
-MIN_TIDAL_STD_M = 0.01
+# Mediterranean, so the 0.05 m default would fail correct data. A frozen field
+# has std 0, so 5 mm still catches it.
+MIN_TIDAL_STD_M = 0.005
 
 # target_res_deg: native resolution, square (see module docstring) —
 # regions sized to keep native point counts modest rather than pooling,

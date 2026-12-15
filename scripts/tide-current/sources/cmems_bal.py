@@ -108,8 +108,9 @@ WL_VARIABLE = "sla"
 # "Signal is alive" floor for the water-level check (it catches a frozen or
 # constant field, not a wrong tide). The Baltic is practically tideless
 # (centimetres; the signal is wind surge and seiches), so the 0.05 m default
-# would fail correct data. Starting value: tune from the logged median std.
-MIN_TIDAL_STD_M = 0.005
+# would fail correct data on a calm week. A frozen field has std 0, so 1 mm
+# still catches it.
+MIN_TIDAL_STD_M = 0.001
 
 # Native, non-square step (see module docstring) — kept at native resolution
 # like IBI/NWS/MED; regions are sized to stay below ~10 MB at 72 h.

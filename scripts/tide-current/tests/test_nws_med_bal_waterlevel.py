@@ -244,8 +244,8 @@ def test_every_region_has_a_known_datum(gen):
 
 
 def test_tidal_thresholds_are_lowered():
-    assert all(r["min_tidal_std_m"] == 0.01 for r in generate_med_gribs.REGIONS.values())
-    assert all(r["min_tidal_std_m"] == 0.005 for r in generate_bal_gribs.REGIONS.values())
+    assert all(r["min_tidal_std_m"] == 0.005 for r in generate_med_gribs.REGIONS.values())
+    assert all(r["min_tidal_std_m"] == 0.001 for r in generate_bal_gribs.REGIONS.values())
     assert all("min_tidal_std_m" not in r for r in generate_nws_gribs.REGIONS.values())
 
 
