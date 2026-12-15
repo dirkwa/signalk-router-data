@@ -602,6 +602,21 @@ def test_ofs_main_no_waterlevel_flag(monkeypatch, tmp_path):
     assert seen == [("a", False)]
 
 
+def test_ofs_main_model_can_opt_out_of_waterlevel(monkeypatch, tmp_path):
+    seen = _fake_main(monkeypatch, tmp_path, {"a": False, "b": True})
+    ofs.MODELS["a"]["waterlevel"] = False
+    ofs.main()  # "a" would fail water level, but it is not requested for "a"
+    assert seen == [("a", False), ("b", True)]
+
+
+def test_sjrofs_has_no_waterlevel_yet():
+    import nos_ofs
+    assert nos_ofs.CURVILINEAR_MODELS["sjrofs"]["waterlevel"] is False
+    assert all(m.get("waterlevel", True)
+               for k, m in {**nos_ofs.MODELS, **nos_ofs.CURVILINEAR_MODELS}.items()
+               if k != "sjrofs")
+
+
 # ---------------------------------------------------------------------- CIOPS
 
 CLAT, CLON = 14, 16

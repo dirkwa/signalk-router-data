@@ -299,6 +299,13 @@ CURVILINEAR_MODELS = {
         "target_res_deg": 0.005,
         "vertical_datum": "model_native",
         "clip_wl_to_currents": True,
+        # No water level yet. SJROFS output times sit on the half hour with
+        # float32 jitter (e.g. +0.502, +1.498, +2.5 h; checked live on the
+        # t11z 2026-12-15 files), and the last nowcast time equals the first
+        # forecast time. Rounding to whole hours gives repeated steps, which
+        # the water-level check refuses. Needs time interpolation to whole
+        # hours (for the currents too) before it can be switched on.
+        "waterlevel": False,
         "nowcast_hours": 6,
         "forecast_hours": 49,
     },

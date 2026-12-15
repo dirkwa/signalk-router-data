@@ -716,13 +716,16 @@ def main():
             continue
 
         print(f"\n=== {mid} ({m['name']}) — cycle {d} {ch}Z via {source} ===", file=sys.stderr)
+        # A model can opt out of water level ("waterlevel": False in
+        # nos_ofs.py, with the reason there); its currents are unaffected.
+        wl_model = waterlevel and m.get("waterlevel", True)
         try:
             if is_curvilinear:
                 path, wl_ok = process_curvilinear_model(
-                    mid, m, d, ch, args.output_dir, source, waterlevel=waterlevel)
+                    mid, m, d, ch, args.output_dir, source, waterlevel=wl_model)
             else:
                 path, wl_ok = process_model(
-                    mid, m, d, ch, args.output_dir, args.max_hour, source, waterlevel=waterlevel)
+                    mid, m, d, ch, args.output_dir, args.max_hour, source, waterlevel=wl_model)
         except Exception as e:
             print(f"  {mid}: ERROR — {type(e).__name__}: {e}", file=sys.stderr)
             traceback.print_exc()
