@@ -20,13 +20,39 @@ def test_wl_filename():
         wl.wl_filename("x", "bogus")
 
 
-def test_assert_same_grid():
-    g = wl.GridDef(51.0, 3.0, 0.1, 0.2, NI, NJ)
-    wl.assert_same_grid(g, wl.GridDef(51.0 + 1e-12, 3.0, 0.1, 0.2, NI, NJ))
-    with pytest.raises(ValueError, match="size"):
-        wl.assert_same_grid(g, wl.GridDef(51.0, 3.0, 0.1, 0.2, NI + 1, NJ))
-    with pytest.raises(ValueError, match="lon0"):
-        wl.assert_same_grid(g, wl.GridDef(51.0, 3.1, 0.1, 0.2, NI, NJ))
+def _slope(n=32):
+    """Water on a gentle slope: 0.01 m per cell along columns."""
+    return np.tile(0.01 * np.arange(n), (n, 1))
+
+
+def test_mask_ponded_removes_dry_cells_above_water():
+    eta = _slope()
+    valid = np.ones(eta.shape, dtype=bool)
+    eta[5, 5] = eta[6, 5] = 1.3  # dry cells pinned above the water, unmasked and finite
+    out = wl.mask_ponded(eta, valid)
+    assert not out[5, 5] and not out[6, 5]
+    # Water on the slope stays (the slope spans 0.15 m per 16-cell tile).
+    assert out.sum() == valid.sum() - 2
+
+
+def test_mask_ponded_sparse_tile_is_invalid():
+    eta = _slope()
+    valid = np.zeros(eta.shape, dtype=bool)
+    valid[:16, :16][:3, :3] = True  # 9 cells < min_block_cells: mostly land
+    valid[16:, 16:] = True
+    out = wl.mask_ponded(eta, valid)
+    assert not out[:16, :16].any()
+    assert out[16:, 16:].all()
+
+
+def test_mask_ponded_nan_never_spreads():
+    eta = _slope()
+    valid = np.ones(eta.shape, dtype=bool)
+    eta[3, 3] = np.nan  # NaN under a still-True valid flag
+    out = wl.mask_ponded(eta, valid)
+    assert not out[3, 3]
+    assert out.sum() == valid.sum() - 1
+    assert eta[valid & ~np.isnan(eta)].shape  # input untouched
 
 
 def _good(n=8):

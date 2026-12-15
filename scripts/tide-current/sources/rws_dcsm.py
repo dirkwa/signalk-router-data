@@ -20,7 +20,8 @@ with KNMI HARMONIE wind/pressure, as published on the open NOOS Matroos server
 interpolated to the ZUNO v4 curvilinear grid (638 x 1449), ~175-220 m cells
 in the Wadden and ~70-110 m in the Delta. Velocities are depth-averaged
 (east/north, m/s); land is masked, dry cells read exactly 0. The
-water level `sep` (m, model reference level) is masked on dry cells. Runs every 3 h
+water level `sep` (m, model reference level) is not reliably masked on dry
+cells (see generate_dcsm_gribs.py). Runs every 3 h
 to +48 h (some runs in Nov 2026 stopped at +25 h).
 See generate_dcsm_gribs.py for the download, time and mask quirks.
 
@@ -70,14 +71,22 @@ TARGET_RES_LON_DEG = 0.0035
 # halves the files compared with the writer's 24-bit default.
 BITS_PER_VALUE = 12
 
-# Water level (sep) is masked on dry cells and the flats dry out with the
-# tide, so fewer cells than the currents mask have a water level. Live run
-# 2026-12-15 06Z, all 49 hourly steps: dcsm_wadden kept 95.8-96.5 % and
-# dcsm_delta 93.5-94.4 % of the currents cells. The generator fails the
-# water-level file if the share drops below this at any hour; 0.85 leaves
-# ~9-11 points of margin for spring tides and storm surge, yet still catches
-# a broken mask (e.g. sep mostly missing).
-MIN_WET_FRACTION = 0.85
+# Dry-cell ("pond") filter for the water level, applied on the source grid by
+# waterlevel.mask_ponded: sep keeps a stagnant level on dry flats, above the
+# real water, and is only masked once the cell is 1-2 m above the tide. In
+# each block x block tile of source cells, a cell is kept only if it is at
+# most max_above_m above the tile's `quantile`-th percentile level; tiles
+# with fewer than min_block_cells valid cells are dropped. Masking too much
+# only loses data. Tuned on a live run (2026-12-15): it removes ~85% of the
+# stuck cells and ~4% of the truly tidal ones.
+PONDED_FILTER = {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cells": 20}
+
+# After the pond filter, live runs (2026-12-15, 12 h = one full tide) kept
+# 87.6-95.1 % (dcsm_wadden) and 89.3-93.5 % (dcsm_delta) of the currents
+# cells, lowest around low water. The generator fails the water-level file if
+# the share drops below this at any hour; 0.75 leaves ~12 points for a deeper
+# spring low, yet still catches a broken mask (e.g. sep mostly missing).
+MIN_WET_FRACTION = 0.75
 
 REGIONS = {
     "dcsm_wadden": {
@@ -91,6 +100,7 @@ REGIONS = {
         "bits_per_value": BITS_PER_VALUE,
         "vertical_datum": "model_native",
         "min_wet_fraction": MIN_WET_FRACTION,
+        "ponded_filter": PONDED_FILTER,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.
         "forecast_hours": 25,
@@ -106,6 +116,7 @@ REGIONS = {
         "bits_per_value": BITS_PER_VALUE,
         "vertical_datum": "model_native",
         "min_wet_fraction": MIN_WET_FRACTION,
+        "ponded_filter": PONDED_FILTER,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.
         "forecast_hours": 25,

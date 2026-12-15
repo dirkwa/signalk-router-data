@@ -23,8 +23,6 @@ removed would be `_wl_msl`; chart-datum files are `_wl_lat`, `_wl_mllw`,
 Requires: numpy.
 """
 
-from dataclasses import dataclass
-
 import numpy as np
 
 # 12 bits over a ~16 m range (+-8 m) is a ~4 mm step, well below the
@@ -51,25 +49,40 @@ def wl_filename(rid: str, vertical_datum: str) -> str:
     return f"{rid}_wl_{tag}.grb2"
 
 
-@dataclass(frozen=True)
-class GridDef:
-    """A regular lat/lon grid as handed to the GRIB2 writer."""
-    lat0: float
-    lon0: float
-    inc_lat: float
-    inc_lon: float
-    ni: int
-    nj: int
+def mask_ponded(eta2d, valid2d, block=16, quantile=20, max_above_m=0.3, min_block_cells=20):
+    """Return a copy of `valid2d` with stagnant "pond" cells removed.
 
+    Some models (DCSM) do not mask dry cells in the water level: a dry flat
+    keeps a stagnant level that sits above the real water around it (live
+    check: 203 cells flat at ~1.29 m for 13 h while the regional median ran
+    -0.62..+0.93 m), and the cell is only masked once it is already 1-2 m
+    above the tide. Regridded as-is, such ponds bleed into their wet
+    neighbours.
 
-def assert_same_grid(a: GridDef, b: GridDef, tol: float = 1e-9) -> None:
-    """The water-level file must sit on exactly the currents grid (the plugin
-    pairs them by position); raise if the two grids differ."""
-    if (a.ni, a.nj) != (b.ni, b.nj):
-        raise ValueError(f"grid size differs: {a.ni}x{a.nj} vs {b.ni}x{b.nj}")
-    for name in ("lat0", "lon0", "inc_lat", "inc_lon"):
-        if abs(getattr(a, name) - getattr(b, name)) > tol:
-            raise ValueError(f"grid {name} differs: {getattr(a, name)} vs {getattr(b, name)}")
+    The source array is tiled into block x block tiles. In each tile with at
+    least min_block_cells valid cells, ref = the `quantile`-th percentile of
+    the valid values (a low quantile: roughly the local water level), and a
+    cell stays valid only if eta <= ref + max_above_m. Cells in tiles with
+    fewer valid cells (mostly land) become invalid, the safe side.
+
+    A dry cell can only sit above the surrounding water, so masking too much
+    only loses data and never adds a wrong value: whatever survives is at
+    most max_above_m above its tile's low-quantile water level. On the live
+    file this removed 85% of the stuck cells and 4% of the truly tidal ones.
+    Non-finite values are never valid and never enter a percentile."""
+    eta2d = np.asarray(eta2d, dtype=float)
+    ok = np.asarray(valid2d, dtype=bool) & np.isfinite(eta2d)
+    out = np.zeros_like(ok)
+    nr, nc = ok.shape
+    for r0 in range(0, nr, block):
+        for c0 in range(0, nc, block):
+            t_ok = ok[r0:r0 + block, c0:c0 + block]
+            if t_ok.sum() < min_block_cells:
+                continue
+            t_eta = eta2d[r0:r0 + block, c0:c0 + block]
+            ref = np.percentile(t_eta[t_ok], quantile)
+            out[r0:r0 + block, c0:c0 + block] = t_ok & (t_eta <= ref + max_above_m)
+    return out
 
 
 def check_waterlevel(fields, valids, hours, *, currents_valid, currents_hours, cfg) -> list:

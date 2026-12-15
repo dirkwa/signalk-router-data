@@ -13,11 +13,13 @@ import generate_ibi_gribs as gen
 NT, NJ, NI = 3, 4, 5
 
 
-def _dataset(with_zos=True, desc_lat=True, nt=NT):
+def _dataset(with_zos=True, desc_lat=True, nt=NT, desc_lon=False):
     lat = np.array([43.0, 43.1, 43.2, 43.3])
     lon = np.array([-9.0, -8.9, -8.8, -8.7, -8.6])
     if desc_lat:
         lat = lat[::-1]
+    if desc_lon:
+        lon = lon[::-1]
     times = np.datetime64("2026-12-15T06:00", "ns") + np.arange(nt) * np.timedelta64(1, "h")
     rng = np.random.default_rng(3)
     shape = (nt, NJ, NI)
@@ -68,6 +70,15 @@ def test_already_ascending_not_flipped():
     ds, land, _ = _dataset(desc_lat=False)
     arr = gen.arrays_from_dataset(ds, "t")
     np.testing.assert_array_equal(arr["valid"][0], ~land)
+
+
+def test_flip_lon():
+    ds, land, z = _dataset(desc_lat=False, desc_lon=True)
+    arr = gen.arrays_from_dataset(ds, "t")
+    assert arr["lon0"] == pytest.approx(-9.0) and arr["inc_lon"] == pytest.approx(0.1)
+    np.testing.assert_array_equal(arr["wl"][1], z[1][:, ::-1])
+    np.testing.assert_array_equal(arr["u"][2], ds["uo"].values[2][:, ::-1])
+    np.testing.assert_array_equal(arr["wl_valid"][0], ~land[:, ::-1])
 
 
 def test_empty_time_axis():

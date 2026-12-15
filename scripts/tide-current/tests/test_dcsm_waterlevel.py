@@ -20,6 +20,7 @@ REGION = {
     "name": "t", "bounds": {"min_lat": 53.0, "max_lat": 53.09, "min_lon": 5.0, "max_lon": 5.11},
     "target_res_lat_deg": 0.005, "target_res_lon_deg": 0.005, "bits_per_value": 12,
     "vertical_datum": "model_native", "min_wet_fraction": 0.5,
+    "ponded_filter": {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cells": 20},
     "forecast_hours": NT - 1,
 }
 SLOTS = [(i, i) for i in range(NT)]
@@ -46,8 +47,14 @@ def _src(with_sep=True, sep_fn=_eta):
            "velu": u, "velv": v, "sep": None}
     if with_sep:
         sep = np.stack([sep_fn(lon, lat, t) for t in range(NT)])
+        # Matroos does not mask dry cells in sep until they stand well above
+        # the tide; until then they keep a stagnant level. Here a 2x2 flat is
+        # pinned at 3 m, unmasked and finite, from +2 h on ...
+        sep[2:, 7:9, 3:5] = 3.0
         mask = u.mask.copy()
-        mask[2:, 4:6, 6:8] = True  # a 2x2 flat dries from +2 h on
+        # ... and a second 2x2 flat is masked (fill value underneath).
+        mask[2:, 4:6, 6:8] = True
+        sep[mask] = -9999.0
         src["sep"] = np.ma.array(sep, mask=mask)
     return src
 
@@ -108,22 +115,23 @@ def test_waterlevel_messages_and_values(tmp_path):
     np.testing.assert_array_equal(wl[0]["ok"], cur_ok)
     np.testing.assert_allclose(wl[0]["vals"][cur_ok], _eta(lon_g, lat_g, 0)[cur_ok], atol=0.005)
 
-    # From +2 h a 2x2 flat is dry: water level is missing there although the
-    # currents (dry velocity 0) are still defined, and never extends beyond
-    # the currents mask. Where it is defined it is still the planar value.
+    # From +2 h two 2x2 flats are dry, one masked in sep and one pinned at
+    # 3 m (unmasked): water level is missing there although the currents (dry
+    # velocity 0) are still defined, and never extends beyond the currents
+    # mask. Everywhere it is defined it is the planar value: a pond leaking
+    # into its neighbours would be off by far more than the tolerance.
     for m in wl[2:]:
         assert (cur_ok & ~m["ok"]).any()
         assert not (m["ok"] & ~cur_ok).any()
         assert np.isfinite(m["vals"][m["ok"]]).all()
     src = _src()
-    clat, clon = src["lat"][4:6, 6:8].mean(), src["lon"][4:6, 6:8].mean()
-    d = np.hypot(lat_g - clat, lon_g - clon)
-    j, i = np.unravel_index(d.argmin(), d.shape)
-    assert cur_ok[j, i] and not wl[3]["ok"][j, i]
-    # Away from the flat the value is still the planar one.
-    far = wl[3]["ok"] & (d > 0.03)
-    assert far.any()
-    np.testing.assert_allclose(wl[3]["vals"][far], _eta(lon_g, lat_g, 3)[far], atol=0.005)
+    for (r0, c0) in ((4, 6), (7, 3)):
+        clat, clon = src["lat"][r0:r0 + 2, c0:c0 + 2].mean(), src["lon"][r0:r0 + 2, c0:c0 + 2].mean()
+        d = np.hypot(lat_g - clat, lon_g - clon)
+        j, i = np.unravel_index(d.argmin(), d.shape)
+        assert cur_ok[j, i] and not wl[3]["ok"][j, i]
+    for m, t in zip(wl[2:], range(2, NT)):
+        np.testing.assert_allclose(m["vals"][m["ok"]], _eta(lon_g, lat_g, t)[m["ok"]], atol=0.05)
 
 
 def test_failed_check_keeps_currents(tmp_path):
@@ -156,3 +164,57 @@ def test_main_exit_2_when_waterlevel_fails(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["g", "--output-dir", str(tmp_path / "y"), "--forecast-hours", str(NT - 1)])
     gen.main()  # no SystemExit
     assert (tmp_path / "y" / "t_wl_native.grb2").exists()
+
+
+def test_refused_sep_field_falls_back_to_currents_only(tmp_path, monkeypatch):
+    """A non-NetCDF answer to the 3-field request retries the chunk once with
+    velu,velv, immediately (no normal retry budget, no sleep), and drops sep."""
+    calls = []
+
+    def fake_fetch(analysis, bounds, t0, t1, dest, timeout_s, fields="velu,velv,sep"):
+        calls.append(fields)
+        if "sep" in fields:
+            raise gen.NotNetCDF("not a NetCDF file: 'unknown field sep'")
+        open(dest, "wb").write(b"x")
+
+    monkeypatch.setattr(gen, "_fetch_chunk", fake_fetch)
+    monkeypatch.setattr(gen.time, "sleep", lambda s: pytest.fail("must not wait"))
+    src = _src(with_sep=False)
+
+    class FakeDs:
+        analysis_time = ANALYSIS.strftime("%Y-%m-%d %H:%M:%S GMT")
+
+        def __init__(self, *_):
+            self.variables = {"velu", "velv", "x", "y", "time"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def set_auto_mask(self, _):
+            pass
+
+        def __contains__(self, k):
+            return k in self.variables
+
+        def __getitem__(self, k):
+            if k == "y":
+                return src["lat"]
+            if k == "x":
+                return src["lon"]
+            if k == "time":
+                class T:
+                    units = "minutes since 1970-01-01 00:00:00"
+
+                    def __getitem__(self, _):
+                        return src["time"]
+                return T()
+            return {"velu": src["velu"], "velv": src["velv"]}[k]
+
+    monkeypatch.setattr(gen.netCDF4, "Dataset", FakeDs)
+    out = gen.download_region(RID, ANALYSIS, REGION["bounds"], 3, str(tmp_path),
+                              gen.time.monotonic() + 600)
+    assert calls == ["velu,velv,sep", "velu,velv"]
+    assert out["sep"] is None and out["velu"].shape[0] == NT
