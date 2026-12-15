@@ -1,0 +1,124 @@
+name: Generate NOAA STOFS Current GRIB2 Files
+
+# NOAA STOFS-2D-Global forecast currents and water levels for Pacific
+# islands without a regional model (public domain), newest run, four times a
+# day. Set PUBLISH to 'false' to run without touching the release (the GRIB2
+# files are then kept as a workflow artifact).
+
+on:
+  schedule:
+    # The files of a run appear on the NODD bucket ~3.5-4 h after its
+    # analysis time (00Z at ~03:45 UTC); the generator takes the newest
+    # complete run, so a late start still gets a fresh one.
+    - cron: '30 4,10,16,22 * * *'
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 'Run to use (YYYYMMDDHH); empty = newest complete run'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stofs-gribs
+  cancel-in-progress: false
+
+env:
+  PUBLISH: 'true'
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    # Only the region's nodes are read, by range (~4 min for New Caledonia
+    # at +96 h); finding a region's mesh in a new run reads ~500 MB once,
+    # which the mesh cache saves on later runs.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: |
+          pip install -q numpy scipy h5py fsspec aiohttp eccodes netCDF4
+
+      # The mesh does not change between runs; a stale cache is detected
+      # and rebuilt by the generator, so any key that changes now and then
+      # will do.
+      - name: Restore mesh cache
+        uses: actions/cache@v4
+        with:
+          path: ./stofs-mesh
+          key: stofs-mesh-${{ hashFiles('scripts/tide-current/sources/noaa_stofs.py') }}-${{ github.run_id }}
+          restore-keys: |
+            stofs-mesh-${{ hashFiles('scripts/tide-current/sources/noaa_stofs.py') }}-
+
+      # continue-on-error: a region that fails must not block the upload of
+      # the others; the last step fails the job instead.
+      - name: Generate STOFS GRIB2 files
+        id: generate
+        continue-on-error: true
+        # Passed via env, never interpolated into the script (no shell
+        # injection from the manual-run input); the generator validates it.
+        env:
+          RUN: ${{ inputs.run }}
+        run: |
+          args=()
+          if [ -n "$RUN" ]; then args=(--run "$RUN"); fi
+          python scripts/tide-current/generate_stofs_gribs.py \
+            --output-dir ./stofs-gribs --mesh-cache ./stofs-mesh "${args[@]}"
+          echo "---"
+          echo "GRIB2 files:"
+          ls -lh ./stofs-gribs/
+
+      - name: Keep GRIB2 files as a workflow artifact (PUBLISH off)
+        if: ${{ env.PUBLISH != 'true' && !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: stofs-gribs
+          path: ./stofs-gribs/*.grb2
+          retention-days: 3
+          if-no-files-found: warn
+
+      - name: Generate release notes
+        if: ${{ env.PUBLISH == 'true' }}
+        run: python scripts/tide-current/currents_release_notes.py stofs > /tmp/stofs_notes.md
+
+      # Read the download counts before the upload replaces the files (a
+      # replaced asset restarts at 0). Never blocks the upload.
+      - name: Record download counts
+        if: ${{ env.PUBLISH == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_download_stats.py stofs-currents-latest
+
+      - name: Upload GRIB2 files to GitHub Release
+        if: ${{ env.PUBLISH == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_upload.py stofs-currents-latest ./stofs-gribs/*.grb2 \
+            --repo "${{ github.repository }}" \
+            --title "Forecast Currents & Water Levels — Pacific Islands (NOAA STOFS-2D-Global)" \
+            --notes-file /tmp/stofs_notes.md
+
+      - name: Update release notes
+        if: ${{ env.PUBLISH == 'true' && !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit stofs-currents-latest \
+            --repo "${{ github.repository }}" \
+            --title "Forecast Currents & Water Levels — Pacific Islands (NOAA STOFS-2D-Global)" \
+            --notes-file /tmp/stofs_notes.md
+
+      - name: Fail if any region failed to generate
+        if: steps.generate.outcome == 'failure'
+        run: |
+          echo "::error::One or more regions failed to generate (see the 'Generate STOFS GRIB2 files' step log)."
+          exit 1
