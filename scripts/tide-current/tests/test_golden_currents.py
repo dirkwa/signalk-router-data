@@ -6,11 +6,15 @@ change when grib2_writer is refactored."""
 
 import hashlib
 
+import eccodes
 import numpy as np
+import pytest
 
 from grib2_writer import encode_grib2
 
-# sha256 recorded from the writer before the scalar refactor, eccodes 2.47.
+# sha256 recorded from the writer before the scalar refactor, with eccodeslib
+# 2.47.3.x. Packed bytes can differ between eccodes versions, so these only run
+# on 2.47.*; test_reference_equivalence.py covers other versions.
 GOLDEN_DEFAULT = "442b09bfefef139f47e343728d43a3bade2ca85f46ac4d0f8e9766184dc1a9a4"
 GOLDEN_12BIT = "997181d18cb91e717ac28284a5f0bd668d91f7cbb8a4e495df7ef4de7569379c"
 
@@ -40,10 +44,18 @@ def _encode(tmp_path, bits):
         return f.read()
 
 
+needs_247 = pytest.mark.skipif(
+    not eccodes.codes_get_api_version().startswith("2.47."),
+    reason="golden sha256 hashes were recorded with eccodes 2.47.x; packed bytes may differ in other versions",
+)
+
+
+@needs_247
 def test_golden_default_bits(tmp_path):
     assert hashlib.sha256(_encode(tmp_path, None)).hexdigest() == GOLDEN_DEFAULT
 
 
+@needs_247
 def test_golden_12_bits(tmp_path):
     assert hashlib.sha256(_encode(tmp_path, 12)).hexdigest() == GOLDEN_12BIT
 

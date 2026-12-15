@@ -38,6 +38,8 @@ UNIFORMITY_TOLERANCE_FRACTION = 0.03
 DISCIPLINE_OCEANOGRAPHIC = 10
 # Category 1 "currents": param 2 = u (eastward), 3 = v (northward).
 CATEGORY_CURRENTS = 1
+# The plugin (src/gribcurrents.ts isCurrentField/buildSlots) pairs strictly on
+# params (2,3) or (0,1); u=1/v=2 would be silently misread as something else.
 PARAM_CURRENT_U = 2
 PARAM_CURRENT_V = 3
 # Category 3 "surface properties": param 1 = deviation of sea level from
@@ -101,6 +103,9 @@ def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, ti
               category, parameter, bits_per_value=None):
     """Write one GRIB2 message (discipline 10) with the given parameterCategory
     and parameterNumber to the open binary file `f`."""
+    if data.shape != (nj, ni) or valid.shape != (nj, ni):
+        raise ValueError(
+            f"write_msg: data/valid shape {data.shape}/{valid.shape} != (nj, ni) = {(nj, ni)}")
     import eccodes as ec
 
     gid = ec.codes_grib_new_from_samples("GRIB2")
@@ -131,9 +136,6 @@ def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, ti
         ec.codes_set(gid, "iScansNegatively", 0)
         ec.codes_set(gid, "jScansPositively", 1)
         ec.codes_set(gid, "discipline", DISCIPLINE_OCEANOGRAPHIC)
-        # For currents the plugin (src/gribcurrents.ts isCurrentField/
-        # buildSlots) pairs strictly on params (2,3) or (0,1) in category 1;
-        # u=1/v=2 would be silently misread as something else entirely.
         ec.codes_set(gid, "parameterCategory", category)
         ec.codes_set(gid, "parameterNumber", parameter)
         ec.codes_set(gid, "packingType", "grid_simple")
@@ -171,8 +173,10 @@ def _write_atomic(path, write_all):
 
 def encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, all_u, all_v, all_valid_u, all_valid_v, hours, bd, bt, path,
                  bits_per_value=None):
+    """Write u/v current messages (category 1, params 2/3), one u+v pair per
+    hour, atomically. The per-hour sequences must have equal length."""
     def write_all(f):
-        for h, u, v, valid_u, valid_v in zip(hours, all_u, all_v, all_valid_u, all_valid_v):
+        for h, u, v, valid_u, valid_v in zip(hours, all_u, all_v, all_valid_u, all_valid_v, strict=True):
             write_msg(f, u, valid_u, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h,
                       CATEGORY_CURRENTS, PARAM_CURRENT_U, bits_per_value)
             write_msg(f, v, valid_v, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h,
@@ -187,7 +191,7 @@ def encode_scalar_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, fields, valids, ho
     level: CATEGORY_SURFACE_PROPERTIES / PARAM_SEA_LEVEL_DEVIATION). Same grid
     conventions and atomic temp-file + rename behaviour as encode_grib2."""
     def write_all(f):
-        for h, data, valid in zip(hours, fields, valids):
+        for h, data, valid in zip(hours, fields, valids, strict=True):
             write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h,
                       category, parameter, bits_per_value)
 

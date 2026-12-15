@@ -88,20 +88,24 @@ def test_scalar_round_trip(tmp_path, bits):
 
 def test_failed_encode_leaves_no_file(tmp_path):
     fields, valids = _data()
+    bad = list(fields)
+    bad[-1] = np.zeros((NI, NJ))  # transposed shape on the LAST hour only
     path = str(tmp_path / "bad.grb2")
-    with pytest.raises(Exception):
-        # category out of the valid range makes eccodes raise mid-write
-        gw.encode_scalar_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, fields, valids, HOURS, DATE,
-                               TIME, path, category="not-a-number", parameter=1)
+    # earlier hours are written to the temp file before the last one fails
+    with pytest.raises(ValueError, match="shape"):
+        gw.encode_scalar_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, bad, valids, HOURS, DATE,
+                               TIME, path, category=3, parameter=1)
     assert os.listdir(tmp_path) == []
 
 
 def test_failed_encode_keeps_previous_good_file(tmp_path):
     fields, valids = _data()
+    bad = list(fields)
+    bad[-1] = np.zeros((NI, NJ))
     path = tmp_path / "wl.grb2"
     path.write_bytes(b"previous")
-    with pytest.raises(Exception):
-        gw.encode_scalar_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, fields[:, :, :3], valids,
+    with pytest.raises(ValueError, match="shape"):
+        gw.encode_scalar_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, bad, valids,
                                HOURS, DATE, TIME, str(path), category=3, parameter=1)
     assert path.read_bytes() == b"previous"
     assert os.listdir(tmp_path) == ["wl.grb2"]
@@ -109,8 +113,35 @@ def test_failed_encode_keeps_previous_good_file(tmp_path):
 
 def test_failed_currents_encode_leaves_no_file(tmp_path):
     fields, valids = _data()
+    bad = list(fields)
+    bad[-1] = np.zeros((NI, NJ))
     path = str(tmp_path / "cur.grb2")
-    with pytest.raises(Exception):
-        gw.encode_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, fields, fields[:, :, :2], valids,
-                        valids, HOURS, DATE, TIME, path)
+    with pytest.raises(ValueError, match="shape"):
+        gw.encode_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, fields, bad, valids, valids, HOURS,
+                        DATE, TIME, path)
+    assert os.listdir(tmp_path) == []
+
+
+def test_transposed_array_rejected(tmp_path):
+    fields, valids = _data()
+    with open(tmp_path / "x", "wb") as f, pytest.raises(ValueError, match="shape"):
+        gw.write_msg(f, fields[0].T, valids[0], LAT0, LON0, INC_LAT, INC_LON, NI, NJ, DATE, TIME,
+                     0, 3, 1)
+
+
+def test_mismatched_lengths_scalar(tmp_path):
+    fields, valids = _data()
+    path = str(tmp_path / "m.grb2")
+    with pytest.raises(ValueError):
+        gw.encode_scalar_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, fields, valids, HOURS[:-1],
+                               DATE, TIME, path, category=3, parameter=1)
+    assert os.listdir(tmp_path) == []
+
+
+def test_mismatched_lengths_currents(tmp_path):
+    fields, valids = _data()
+    path = str(tmp_path / "m.grb2")
+    with pytest.raises(ValueError):
+        gw.encode_grib2(LAT0, LON0, INC_LAT, INC_LON, NI, NJ, fields, fields[:-1], valids, valids,
+                        HOURS, DATE, TIME, path)
     assert os.listdir(tmp_path) == []
