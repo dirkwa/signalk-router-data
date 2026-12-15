@@ -34,12 +34,10 @@ from grib2_writer import check_uniform, retry
 # write_waterlevel and _clip_to_currents live in waterlevel_writer (shared with
 # the OFS and CIOPS generators); re-exported so existing imports keep working.
 from waterlevel_writer import (  # noqa: F401
-    DEFAULT_MAX_CLIPPED_FRACTION, _clip_to_currents, write_waterlevel,
+    DEFAULT_MAX_CLIPPED_FRACTION, DEFAULT_MIN_WL_STEP_FRACTION, _clip_to_currents,
+    write_waterlevel,
 )
 
-# A water-level dataset may lag the currents at either end of the window. A
-# few missing hours are tolerated, a short forecast is not shipped silently.
-DEFAULT_MIN_WL_STEP_FRACTION = 0.9
 
 
 def subset(label, *, dataset_id, variables, bounds, start, end, nc_path, attempts=3, **extra):

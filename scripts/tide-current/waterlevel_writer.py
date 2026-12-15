@@ -27,6 +27,7 @@ Requires: numpy.
 
 import os
 import sys
+import traceback
 
 import numpy as np
 
@@ -37,6 +38,9 @@ from waterlevel import (
     MIN_STEPS_FOR_TIDAL_CHECK, WL_BITS_PER_VALUE, check_waterlevel, wl_filename,
 )
 
+# A water-level source may lack a few hours of the currents. A few missing
+# hours are tolerated, a short forecast is not shipped silently.
+DEFAULT_MIN_WL_STEP_FRACTION = 0.9
 # clip_wl_to_currents: the most water-level cells (share of the valid ones)
 # that may lie outside the currents mask before the file is refused anyway.
 DEFAULT_MAX_CLIPPED_FRACTION = 0.10
@@ -105,3 +109,26 @@ def write_waterlevel(rid, r, arr, out_dir):
         bits_per_value=WL_BITS_PER_VALUE,
     )
     return wl_path
+
+
+def enough_wl_steps(rid, r, n_wl, n_currents):
+    """True when n_wl of the n_currents steps (at least
+    r["min_wl_step_fraction"], default 0.9) have water level; else prints the
+    reason and returns False, so a short forecast is dropped, not shipped."""
+    min_fraction = r.get("min_wl_step_fraction", DEFAULT_MIN_WL_STEP_FRACTION)
+    if n_wl == 0 or n_wl / n_currents < min_fraction:
+        print(f"  {rid}: no water level: only {n_wl} of {n_currents} currents steps have it "
+              f"(minimum {100 * min_fraction:.0f}%)", file=sys.stderr)
+        return False
+    return True
+
+
+def try_write_waterlevel(rid, r, arr, out_dir):
+    """write_waterlevel that never raises: True when the file was written. Any
+    error is logged and only costs the water-level file."""
+    try:
+        return write_waterlevel(rid, r, arr, out_dir) is not None
+    except Exception as e:
+        print(f"  {rid}: water level ERROR — {type(e).__name__}: {e!r}", file=sys.stderr)
+        traceback.print_exc()
+        return False

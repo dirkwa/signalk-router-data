@@ -28,6 +28,12 @@ owns the static catalog entry and is run weekly by generate_index.py).
 
 Usage:
     python generate_ofs_gribs.py [--output-dir DIR] [--models m1,m2] [--max-hour N]
+                                 [--no-waterlevel]
+
+Water level (zeta, the free surface) is written next to the currents as
+<model>_wl_native.grb2 on the same grid (see waterlevel_writer.py). It is
+optional: whatever goes wrong with it only drops that file, never the
+currents, and the run then exits 2.
 
 Requires: numpy, xarray, netCDF4, eccodes, scipy, fsspec, aiohttp, h5netcdf, h5py
 (not installed by the weekly index generator — this script runs in a
@@ -53,6 +59,7 @@ from grib2_writer import (
     UNIFORMITY_TOLERANCE_FRACTION, check_uniform, encode_grib2, pool_mean as _pool_mean,
     pool_weighted as _pool_weighted,
 )
+from waterlevel_writer import enough_wl_steps, try_write_waterlevel
 
 # sources/nos_ofs.py is the single source of truth for the NOS OFS model
 # metadata (MODELS) and the shared polygon/bbox helpers — it is stdlib-only
@@ -162,6 +169,12 @@ def _extract_uv(ds: xr.Dataset) -> tuple:
     return u, v
 
 
+def _extract_zeta(ds: xr.Dataset) -> np.ndarray:
+    """Free-surface elevation (m) of the single time step in a regulargrid
+    file, on the same grid as u/v."""
+    return ds["zeta"].isel(time=0).values.astype(np.float64)
+
+
 def _native_spacing(lat: np.ndarray, lon: np.ndarray, mid: str) -> float:
     """Native grid spacing in degrees, verifying lat and lon spacing agree
     (block pooling below assumes a single uniform step works for both
@@ -193,7 +206,11 @@ def _pool_step(native_spacing_deg: float, target_res_deg: float) -> int:
     return max(1, int(round(target_res_deg / native_spacing_deg)))
 
 
-def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredds"):
+def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredds",
+                  waterlevel=True):
+    """Returns (currents path or None, water-level ok). Water level is
+    reported ok when it was not requested; a failure there never costs the
+    currents file or a currents hour."""
     upper = mid.upper()
     step = m["forecast_step_hours"]
     max_h = max_hour_override if max_hour_override is not None else m["forecast_hours"]
@@ -208,6 +225,11 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
     inc_lat = inc_lon = None
 
     au, av, avu, avv, ah = [], [], [], [], []
+    # Water level: pooled zeta (float32, to bound memory: Great Lakes are up
+    # to 121 steps x 200k cells), its validity and its lead hours. Hours
+    # without zeta are simply absent; the currents hour is never skipped.
+    wl, wl_valid, wl_hours = [], [], []
+    wl_noted = False
 
     for h in hours:
         url = _dods_url(mid, upper, ch, d, h)
@@ -260,6 +282,15 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                 check_uniform(lon_p[0, :], inc_lon, "longitude", mid)
 
             u, v = _extract_uv(ds)
+            z = None
+            if waterlevel:
+                try:
+                    z = _extract_zeta(ds)
+                except Exception as e:
+                    if not wl_noted:
+                        print(f"    no zeta at +{h:03d}h ({type(e).__name__}: {e}); "
+                              f"water level drops the hours without it", file=sys.stderr)
+                        wl_noted = True
         except Exception as e:
             print(f"    SKIP +{h:03d}h: {e}", file=sys.stderr)
             continue
@@ -290,16 +321,38 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
         avv.append(count_v > 0)
         ah.append(h)
 
+        if z is not None:
+            try:
+                if flip_j:
+                    z = z[::-1, :]
+                if flip_i:
+                    z = z[:, ::-1]
+                z_p, count_z = _pool_weighted(z, mask & np.isfinite(z), pool_step)
+            except Exception as e:
+                if not wl_noted:
+                    print(f"    zeta unusable at +{h:03d}h ({type(e).__name__}: {e}); "
+                          f"water level drops the hours without it", file=sys.stderr)
+                    wl_noted = True
+            else:
+                wl.append(z_p.astype(np.float32))
+                wl_valid.append(count_z > 0)
+                wl_hours.append(h)
+
     if not au:
-        return None
+        return None, True
     bd = int(d.strftime("%Y%m%d"))
     bt = int(ch) * 100
     nj, ni = lat_p.shape
-    encode_grib2(
-        float(lat_p[0, 0]), float(lon_p[0, 0]), inc_lat, inc_lon, ni, nj,
-        au, av, avu, avv, ah, bd, bt, out,
-    )
-    return out
+    lat0, lon0 = float(lat_p[0, 0]), float(lon_p[0, 0])
+    encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, au, av, avu, avv, ah, bd, bt, out)
+    if not waterlevel:
+        return out, True
+    if not enough_wl_steps(mid, m, len(wl), len(ah)):
+        return out, False
+    arr = dict(lat0=lat0, lon0=lon0, inc_lat=inc_lat, inc_lon=inc_lon, ni=ni, nj=nj,
+               bd=bd, bt=bt, hours=ah, valid=[a & b for a, b in zip(avu, avv)],
+               wl=wl, wl_valid=wl_valid, wl_hours=wl_hours)
+    return out, try_write_waterlevel(mid, m, arr, out_dir)
 
 
 def _curvilinear_name(model_id: str, cycle: str, d: date, kind: str) -> str:
@@ -324,8 +377,10 @@ def _target_grid(bounds: dict, target_res_deg: float) -> tuple:
     return lon_g, lat_g, lats, lons
 
 
-def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds"):
-    """Curvilinear-grid counterpart to process_model(): fetches the two
+def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlevel=True):
+    """Returns (currents path or None, water-level ok), like process_model().
+
+    Curvilinear-grid counterpart to process_model(): fetches the two
     fields.{nowcast,forecast}.nc files (each holding a whole time series,
     unlike the regulargrid path's one-file-per-hour), regrids the native
     curvilinear (2D lon/lat) surface u/v onto a regular lat/lon output grid
@@ -349,6 +404,9 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds"):
     bt = int(ch) * 100
 
     au, av, avu, avv, ah = [], [], [], [], []
+    # zeta is regridded with the same griddata + land_bridge path as u/v, at
+    # the steps whose currents were written.
+    wl, wl_valid, wl_hours = [], [], []
 
     for kind in ("nowcast", "forecast"):
         url = _dods_url_curvilinear(mid, upper, ch, d, kind)
@@ -370,6 +428,17 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds"):
             times = ds["time"].values  # CF-decoded to datetime64[ns] by xarray
             u_all = ds["u"].isel(sigma=sigma_idx).values.astype(np.float64)
             v_all = ds["v"].isel(sigma=sigma_idx).values.astype(np.float64)
+            zeta_all = None
+            if waterlevel:
+                try:
+                    zeta_all = ds["zeta"].values.astype(np.float64)
+                    if zeta_all.shape != (len(times),) + wet.shape:
+                        raise ValueError(f"zeta shape {zeta_all.shape} differs from "
+                                         f"{(len(times),) + wet.shape}")
+                except Exception as e:
+                    zeta_all = None
+                    print(f"    {kind}: no usable zeta ({type(e).__name__}: {e}); "
+                          f"no water level from this file", file=sys.stderr)
         except Exception as e:
             print(f"    SKIP {kind}: {e}", file=sys.stderr)
             continue
@@ -420,13 +489,34 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds"):
             avv.append(np.isfinite(v_reg) & ~land_bridge)
             ah.append(step)
 
+            if zeta_all is not None:
+                z = zeta_all[i]
+                wl_points = wet & np.isfinite(z)
+                if wl_points.sum() < 3:
+                    print(f"    {kind} {step:+d}h: fewer than 3 valid zeta points", file=sys.stderr)
+                    continue
+                try:
+                    z_reg = griddata(np.column_stack([lon2d[wl_points], lat2d[wl_points]]),
+                                     z[wl_points], (lon_g, lat_g), method="linear")
+                except Exception as e:
+                    print(f"    {kind} {step:+d}h: zeta regrid failed — {e}", file=sys.stderr)
+                    continue
+                wl.append(z_reg)
+                wl_valid.append(np.isfinite(z_reg) & ~land_bridge)
+                wl_hours.append(step)
+
     if not au:
-        return None
-    encode_grib2(
-        float(lats[0]), float(lons[0]), inc_lat, inc_lon, ni, nj,
-        au, av, avu, avv, ah, bd, bt, out,
-    )
-    return out
+        return None, True
+    lat0, lon0 = float(lats[0]), float(lons[0])
+    encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, au, av, avu, avv, ah, bd, bt, out)
+    if not waterlevel:
+        return out, True
+    if not enough_wl_steps(mid, m, len(wl), len(ah)):
+        return out, False
+    arr = dict(lat0=lat0, lon0=lon0, inc_lat=inc_lat, inc_lon=inc_lon, ni=ni, nj=nj,
+               bd=bd, bt=bt, hours=ah, valid=[a & b for a, b in zip(avu, avv)],
+               wl=wl, wl_valid=wl_valid, wl_hours=wl_hours)
+    return out, try_write_waterlevel(mid, m, arr, out_dir)
 
 
 def _find_cycle_thredds(upper, cycles, d, pattern):
@@ -499,6 +589,10 @@ def main():
         "--max-hour", type=int, default=None,
         help="Override the max forecast hour per model (testing only)",
     )
+    parser.add_argument(
+        "--no-waterlevel", action="store_true",
+        help="Skip the water-level (zeta) file",
+    )
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -512,6 +606,8 @@ def main():
     # batch job with no latency requirement, so there's no reason to risk it.
     generated = 0
     failed = []
+    wl_failed = []
+    waterlevel = not args.no_waterlevel
     for mid in selected:
         is_curvilinear = mid in CURVILINEAR_MODELS
         m = all_models.get(mid)
@@ -535,13 +631,15 @@ def main():
         print(f"\n=== {mid} ({m['name']}) — cycle {d} {ch}Z via {source} ===", file=sys.stderr)
         try:
             if is_curvilinear:
-                path = process_curvilinear_model(mid, m, d, ch, args.output_dir, source)
+                path, wl_ok = process_curvilinear_model(
+                    mid, m, d, ch, args.output_dir, source, waterlevel=waterlevel)
             else:
-                path = process_model(mid, m, d, ch, args.output_dir, args.max_hour, source)
+                path, wl_ok = process_model(
+                    mid, m, d, ch, args.output_dir, args.max_hour, source, waterlevel=waterlevel)
         except Exception as e:
             print(f"  {mid}: ERROR — {type(e).__name__}: {e}", file=sys.stderr)
             traceback.print_exc()
-            path = None
+            path, wl_ok = None, True
 
         if not path or not os.path.exists(path):
             print(f"  {mid}: Failed to generate GRIB2", file=sys.stderr)
@@ -551,6 +649,8 @@ def main():
         sz = os.path.getsize(path)
         print(f"  {os.path.basename(path)}: {sz} bytes", file=sys.stderr)
         generated += 1
+        if not wl_ok:
+            wl_failed.append(mid)
 
     # A model with no published cycle in the last 3 days is tolerated (OFS
     # models lag or skip cycles routinely). But a model whose data WAS found
@@ -558,13 +658,19 @@ def main():
     # change, source error) that would otherwise go green while its release
     # asset silently goes stale. Exit 2 for that — the workflow still uploads
     # the models that did succeed, then fails the job. Exit 1 means nothing
-    # at all was produced (e.g. THREDDS and S3 both down).
+    # at all was produced (e.g. THREDDS and S3 both down). Exit 2 also when
+    # only water level failed for a model whose currents were written (a model
+    # whose currents failed skips water level, so the two lists never overlap).
     if generated == 0:
         print("\nNo GRIB2 files generated for any model — failing.", file=sys.stderr)
         sys.exit(1)
     if failed:
         print(f"\n{len(failed)} model(s) had data but failed to generate: "
               f"{', '.join(failed)} — failing.", file=sys.stderr)
+    if wl_failed:
+        print(f"\nWater level failed for {len(wl_failed)} model(s): "
+              f"{', '.join(wl_failed)} — failing.", file=sys.stderr)
+    if failed or wl_failed:
         sys.exit(2)
 
 
