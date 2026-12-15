@@ -60,7 +60,9 @@ import netCDF4
 import numpy as np
 
 from grib2_writer import UNIFORMITY_TOLERANCE_FRACTION, encode_grib2, pool_weighted, retry
-from waterlevel_writer import enough_wl_steps, try_write_waterlevel, wl_hour_usable
+from waterlevel_writer import (
+    DEFAULT_MIN_WL_STEP_FRACTION, enough_wl_steps, try_write_waterlevel, wl_hour_usable,
+)
 
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
@@ -81,10 +83,6 @@ MAX_ABS_VELOCITY = 20.0
 # the file's valid_min/max (+-30 m); outliers between 12 m and that are left to
 # check_waterlevel's 12 m rule, which fails the file instead of hiding them.
 FILL_GUARD_WL_M = 100.0
-# Water level is given up for a domain after this many hours whose SSH fetch
-# failed (circuit breaker): a hung SSH endpoint would otherwise cost every hour
-# two timeouts while the velocities are fine.
-SSH_MAX_FAILED_HOURS = 3
 # How many past days of runs to probe when looking for a complete run.
 SEARCH_DAYS = 2
 
@@ -187,6 +185,15 @@ def _read_ssh(data: bytes, label: str) -> tuple:
     return lat, lon, arr
 
 
+def max_failed_ssh_hours(regions: list, n_hours: int) -> int:
+    """Circuit breaker limit: the number of SSH hours a domain may lose before
+    water level can no longer pass the step-fraction rule anyway (the hours the
+    strictest region's min_wl_step_fraction tolerates missing, plus one).
+    Bounds the delay when SSH is down while the velocity files are fine."""
+    frac = max(r.get("min_wl_step_fraction", DEFAULT_MIN_WL_STEP_FRACTION) for r in regions)
+    return int((1 - frac) * n_hours + 1e-9) + 1
+
+
 def _raw_axis(a):
     """The stored coordinate values, ignoring the mask: two files whose
     latitude has different valid_min/max mask different entries of the same
@@ -208,13 +215,15 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
     # files are fetched (fetch_hour runs in the download threads).
     wl_off = threading.Event()
     ssh_failed = {"n": 0}
+    ssh_limit = max_failed_ssh_hours([REGIONS[rid] for rid in rids], len(hours))
     ssh_lock = threading.Lock()
 
     def fetch_ssh(h, attempts=2, delay=5):
         """The SSH file of hour h, or None when water level is off. wl_off is
         checked before every attempt (also the one after the backoff); a
-        request already started may still finish. After SSH_MAX_FAILED_HOURS
-        failed hours water level is given up for the domain."""
+        request already started may still finish. After ssh_limit failed hours
+        water level could not pass the step-fraction rule any more and is
+        given up for the domain."""
         url = eccc_ciops.wl_file_url(domain, run_date, run_hour, h)
         for attempt in range(1, attempts + 1):
             if wl_off.is_set():
@@ -231,7 +240,7 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
                       file=sys.stderr)
         with ssh_lock:
             ssh_failed["n"] += 1
-            if ssh_failed["n"] >= SSH_MAX_FAILED_HOURS and not wl_off.is_set():
+            if ssh_failed["n"] >= ssh_limit and not wl_off.is_set():
                 print(f"  {label}: sea surface height failed for {ssh_failed['n']} hours; "
                       f"no water level for this domain", file=sys.stderr)
                 wl_off.set()

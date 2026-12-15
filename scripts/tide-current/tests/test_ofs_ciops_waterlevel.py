@@ -979,15 +979,33 @@ def test_ciops_stops_fetching_ssh_once_waterlevel_is_given_up(tmp_path, datamart
     assert ssh_hours and max(ssh_hours) <= 3  # 3 only if the worker got there first
 
 
-def test_ciops_circuit_breaker_stops_ssh_attempts_but_keeps_currents(tmp_path, datamart, monkeypatch, capsys):
+def test_ciops_breaker_limit():
+    r = {}
+    assert ciops.max_failed_ssh_hours([r], 48) == 5
+    assert ciops.max_failed_ssh_hours([r], 10) == 2
+    assert ciops.max_failed_ssh_hours([r, {"min_wl_step_fraction": 1.0}], 48) == 1
+    assert ciops.max_failed_ssh_hours([{"min_wl_step_fraction": 0.5}], 10) == 6
+
+
+def test_ciops_circuit_breaker_bounds_ssh_attempts_but_keeps_currents(tmp_path, datamart, monkeypatch, capsys):
     monkeypatch.setattr(ciops, "DOWNLOAD_WORKERS", 1)
     datamart.missing = set(range(1, 21))
+    limit = ciops.max_failed_ssh_hours([CREGION], 20)
+    assert limit == 3
     path, wl_ok = _run_ciops(tmp_path, hours=list(range(1, 21)))["t"]
     assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
     ssh = [u for u in datamart.urls if "SeaSfcHeight" in u]
-    assert len(ssh) == 2 * ciops.SSH_MAX_FAILED_HOURS  # two attempts for each of the first 3 hours
-    assert "failed for 3 hours" in capsys.readouterr().err
+    assert len(ssh) == 2 * limit  # two attempts for each of the first `limit` hours
+    assert f"failed for {limit} hours" in capsys.readouterr().err
     assert len({m["step"] for m in _decode(tmp_path / "t_currents.grb2")}) == 20
+
+
+def test_ciops_scattered_ssh_failures_within_tolerance_still_write(tmp_path, datamart, monkeypatch):
+    monkeypatch.setattr(ciops, "DOWNLOAD_WORKERS", 1)
+    datamart.missing = {3, 11}  # 18 of 20 = 0.9, limit 3
+    path, wl_ok = _run_ciops(tmp_path, hours=list(range(1, 21)))["t"]
+    assert wl_ok
+    _check_pair(tmp_path, "t", [h for h in range(1, 21) if h not in (3, 11)])
 
 
 def test_ciops_checks_waterlevel_off_before_the_retry(tmp_path, monkeypatch):
@@ -1005,6 +1023,7 @@ def test_ciops_checks_waterlevel_off_before_the_retry(tmp_path, monkeypatch):
         return b""
 
     monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr(ciops, "REGIONS", {"t": dict(CREGION)})
     monkeypatch.setattr(ciops, "_fetch", fake_fetch)
     monkeypatch.setattr(ciops, "threading", types.SimpleNamespace(
         **{**vars(threading), "Event": lambda: gate}))
