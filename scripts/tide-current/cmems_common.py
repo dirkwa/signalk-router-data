@@ -88,7 +88,9 @@ def _ascending_axes(ds):
 
 
 def _field(ds, name, i, flip_lat, flip_lon):
-    a = ds[name].isel(time=i).values.astype(np.float64)
+    # Explicit (latitude, longitude) order: on a square grid a transposed
+    # variable would otherwise be written transposed without any error.
+    a = ds[name].isel(time=i).transpose("latitude", "longitude").values.astype(np.float64)
     if flip_lat:
         a = a[::-1, :]
     if flip_lon:
@@ -156,7 +158,8 @@ def attach_waterlevel(arr, wl_ds, rid, wl_var, cfg=None):
     are never touched.
 
     The grid is compared on coordinates (same lengths, same values within
-    1e-6 deg), not on wet masks: the water-level mask must be allowed to
+    a thousandth of a cell, which also covers float32 rounding of the
+    coordinates), not on wet masks: the water-level mask must be allowed to
     differ, and a failing mask check is reported by check_waterlevel instead.
     Only the steps present in both datasets are kept (the ends of the two
     time ranges can differ), with hours counted from the currents' reference
@@ -173,14 +176,23 @@ def attach_waterlevel(arr, wl_ds, rid, wl_var, cfg=None):
     if wl_var not in wl_ds:
         return drop(f"no {wl_var} variable in the water-level dataset")
     lat, lon, flip_lat, flip_lon = _ascending_axes(wl_ds)
-    if (lat.shape != arr["lat"].shape or lon.shape != arr["lon"].shape
-            or not np.allclose(lat, arr["lat"], rtol=0, atol=1e-6)
-            or not np.allclose(lon, arr["lon"], rtol=0, atol=1e-6)):
+    if lat.shape != arr["lat"].shape or lon.shape != arr["lon"].shape:
         return drop(f"{wl_var} grid ({len(lat)}x{len(lon)}) differs from the currents grid "
                     f"({len(arr['lat'])}x{len(arr['lon'])})")
+    # float32 coordinates round by up to ~2e-6 deg at 55N, so the tolerance
+    # follows the cell size (1-cell axes fall back to the other axis, or 1e-6).
+    incs = [abs(x) for x in (arr["inc_lat"], arr["inc_lon"]) if x]
+    atol = 1e-3 * min(incs) if incs else 1e-6
+    dlat = float(np.max(np.abs(lat - arr["lat"])))
+    dlon = float(np.max(np.abs(lon - arr["lon"])))
+    if dlat > atol or dlon > atol:
+        return drop(f"{wl_var} grid differs from the currents grid "
+                    f"(max |dlat| {dlat:.2e}, max |dlon| {dlon:.2e} deg, tolerance {atol:.1e})")
 
     wl_times = wl_ds["time"].values
-    common = np.flatnonzero(np.isin(wl_times, arr["times"]))
+    # np.unique: a duplicated time must not count twice towards the fraction.
+    _, first = np.unique(wl_times, return_index=True)
+    common = first[np.isin(wl_times[first], arr["times"])]
     n_cur = len(arr["times"])
     if len(common) == 0 or len(common) / n_cur < min_fraction:
         return drop(f"only {len(common)} of {n_cur} currents steps have {wl_var} "
@@ -313,11 +325,13 @@ def run_regions(regions, process_region, args, unknown_is_failure=False):
     if generated == 0:
         print("\nNo GRIB2 files generated for any region — failing.", file=sys.stderr)
         sys.exit(1)
+    # Both summaries are printed before exiting, so the log shows both kinds
+    # of failure in one run.
     if failed:
         print(f"\n{len(failed)} region(s) failed to generate: "
               f"{', '.join(failed)} — failing.", file=sys.stderr)
-        sys.exit(2)
     if wl_failed:
         print(f"\nWater level failed for {len(wl_failed)} region(s): "
               f"{', '.join(wl_failed)} — failing.", file=sys.stderr)
+    if failed or wl_failed:
         sys.exit(2)

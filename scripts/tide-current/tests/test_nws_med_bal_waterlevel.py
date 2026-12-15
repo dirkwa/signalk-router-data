@@ -30,7 +30,7 @@ def _region(gen):
     return region
 
 
-def _dataset(variables, depth=None, desc_lat=True, tide=True):
+def _dataset(variables, depth=None, desc_lat=True, tide=True, amp=0.5):
     lat = 43.0 + 0.1 * np.arange(NJ)
     lon = -9.0 + 0.1 * np.arange(NI)
     if desc_lat:
@@ -49,8 +49,8 @@ def _dataset(variables, depth=None, desc_lat=True, tide=True):
     for name in variables:
         a = rng.normal(size=shape)
         if name in ("zos", "sla"):
-            # A tide of ~0.5 m amplitude, so any threshold in the sources passes.
-            a = 0.5 * np.sin(lead / 2.0) * np.ones(shape) if tide else np.zeros(shape)
+            # A tide of ~0.5 m amplitude by default, so any threshold in the sources passes.
+            a = amp * np.sin(lead / 2.0) * np.ones(shape) if tide else np.zeros(shape)
         a[..., land] = np.nan
         data[name] = (tuple(dims), a)
     coords = {"time": times, "latitude": lat, "longitude": lon}
@@ -63,9 +63,10 @@ class FakeSubset:
     """Writes a synthetic subset per request. Records the requests."""
 
     def __init__(self, wl_var, *, wl_fails=False, wl_depth=None, cur_depth=None, tide=True,
-                 wl_skip_first=0):
+                 wl_skip_first=0, amp=0.5):
         self.wl_var, self.wl_fails, self.wl_depth, self.cur_depth, self.tide = (
             wl_var, wl_fails, wl_depth, cur_depth, tide)
+        self.amp = amp
         self.wl_skip_first = wl_skip_first  # water-level dataset starts this many steps late
         self.calls = []
 
@@ -74,7 +75,7 @@ class FakeSubset:
         if variables == [self.wl_var]:
             if self.wl_fails:
                 raise RuntimeError("ssh dataset unavailable")
-            ds = _dataset(variables, depth=self.wl_depth, tide=self.tide)
+            ds = _dataset(variables, depth=self.wl_depth, tide=self.tide, amp=self.amp)
             ds = ds.isel(time=slice(self.wl_skip_first, None))
         else:
             ds = _dataset(variables, depth=self.cur_depth)
@@ -272,3 +273,23 @@ def test_waterlevel_request_uses_two_attempts(monkeypatch, tmp_path, key):
     monkeypatch.setattr(cmems_common, "subset", spy)
     gen.process_region("t", region, str(tmp_path))
     assert attempts == [3, 2]  # currents unchanged, water level two attempts
+
+
+@pytest.mark.parametrize("key", ["med", "bal"])
+def test_small_signal_passes_real_thresholds(monkeypatch, tmp_path, key):
+    """A ~2 cm signal (the size of a Baltic surge or a Mediterranean tide)
+    passes the region's own min_tidal_std_m, and would fail the 0.05 default."""
+    amp = 0.03
+    fake = FakeSubset(GENS[key][1], cur_depth=_currents_depth(key), amp=amp)
+    gen, region = _setup(monkeypatch, key, fake)
+    z = _dataset([GENS[key][1]], amp=amp)[GENS[key][1]].values
+    std = np.median(np.std(z, axis=0)[np.isfinite(z[0])])
+    assert 0.01 < std < 0.05
+    assert region["min_tidal_std_m"] < std
+    path, wl_ok = gen.process_region("t", region, str(tmp_path))
+    assert wl_ok and (tmp_path / "t_wl_native.grb2").exists()
+    # The same data fails at the default threshold.
+    region = {k: v for k, v in region.items() if k != "min_tidal_std_m"}
+    (tmp_path / "default").mkdir()
+    path, wl_ok = gen.process_region("t", region, str(tmp_path / "default"))
+    assert wl_ok is False

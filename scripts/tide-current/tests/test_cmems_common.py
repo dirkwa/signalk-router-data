@@ -150,6 +150,68 @@ def test_unreadable_variable_keeps_currents(capsys):
         np.testing.assert_array_equal(a, b)
 
 
+def test_float32_vs_float64_coordinates_same_grid():
+    """Identical grid stored as float32 in one dataset: still the same grid."""
+    def cur(dtype):
+        ds = _cur()
+        return ds.assign_coords(latitude=(55.0 + 0.0137 * np.arange(NJ)).astype(dtype),
+                                longitude=(-9.3 + 0.0303 * np.arange(NI)).astype(dtype))
+    ref = cur(np.float64)
+    wl = cur(np.float32)
+    wl = wl.drop_vars(["uo", "vo"])
+    wl["zos"] = (("time", "latitude", "longitude"), np.ones((8, NJ, NI)))
+    # The test is only meaningful if float32 rounding exceeds the old 1e-6 tolerance.
+    assert np.abs(wl["latitude"].values.astype(np.float64) - ref["latitude"].values).max() > 1e-6
+    arr = cc.arrays_from_dataset(ref, "t")
+    cc.attach_waterlevel(arr, wl, "t", "zos")
+    assert arr["wl"] is not None and len(arr["wl"]) == 8
+
+
+def test_grid_mismatch_message_has_offsets(capsys):
+    arr = _arrays()
+    cc.attach_waterlevel(arr, _wl(lat_offset=1e-3), "t", "zos")
+    assert "dlat" in capsys.readouterr().err
+
+
+def test_duplicate_waterlevel_times_do_not_inflate_fraction():
+    arr = _arrays(nt=10)
+    ds = _wl(nt=10)
+    # 5 distinct steps, each listed twice (10 entries): only 5 of 10 are real.
+    ds = ds.isel(time=[0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+    cc.attach_waterlevel(arr, ds, "t", "zos")
+    assert arr["wl"] is None
+    # Duplicates of a complete series do not repeat hours either.
+    arr = _arrays(nt=10)
+    ds = _wl(nt=10)
+    ds = ds.isel(time=[0, 0] + list(range(1, 10)))
+    cc.attach_waterlevel(arr, ds, "t", "zos")
+    assert arr["wl_hours"] == list(range(10))
+
+
+def test_transposed_variable_is_not_written_transposed():
+    """On a square grid a (lon, lat) variable has the right shape; it must be
+    read in (lat, lon) order."""
+    n = 4
+    lat = 43.0 + 0.1 * np.arange(n)
+    lon = -9.0 + 0.1 * np.arange(n)
+    times = _times(3)
+    z = np.arange(n * n, dtype=float).reshape(n, n)  # value = 4 * lat_idx + lon_idx
+    dims = ("time", "latitude", "longitude")
+    cur = xr.Dataset({k: (dims, np.ones((3, n, n))) for k in ("uo", "vo")},
+                     coords={"time": times, "latitude": lat, "longitude": lon})
+    wl = xr.Dataset({"zos": (("time", "longitude", "latitude"), np.stack([z.T] * 3))},
+                    coords={"time": times, "latitude": lat, "longitude": lon})
+    arr = cc.arrays_from_dataset(cur, "t")
+    cc.attach_waterlevel(arr, wl, "t", "zos")
+    np.testing.assert_array_equal(arr["wl"][0], z)
+
+
+def test_run_regions_prints_both_summaries(tmp_path, capsys):
+    assert _run(tmp_path, {"a": (True, False), "b": (False, True), "c": (True, True)}) == 2
+    err = capsys.readouterr().err
+    assert "failed to generate: b" in err and "Water level failed for 1 region(s): a" in err
+
+
 def _args(tmp_path, regions=None):
     return types.SimpleNamespace(output_dir=str(tmp_path), regions=regions,
                                  forecast_hours=None, no_waterlevel=False)
