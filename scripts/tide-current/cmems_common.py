@@ -30,20 +30,16 @@ import traceback
 import numpy as np
 import xarray as xr
 
-from grib2_writer import (
-    CATEGORY_SURFACE_PROPERTIES, PARAM_SEA_LEVEL_DEVIATION,
-    check_uniform, encode_scalar_grib2, retry,
-)
-from waterlevel import (
-    MIN_STEPS_FOR_TIDAL_CHECK, WL_BITS_PER_VALUE, check_waterlevel, wl_filename,
+from grib2_writer import check_uniform, retry
+# write_waterlevel and _clip_to_currents live in waterlevel_writer (shared with
+# the OFS and CIOPS generators); re-exported so existing imports keep working.
+from waterlevel_writer import (  # noqa: F401
+    DEFAULT_MAX_CLIPPED_FRACTION, _clip_to_currents, write_waterlevel,
 )
 
 # A water-level dataset may lag the currents at either end of the window. A
 # few missing hours are tolerated, a short forecast is not shipped silently.
 DEFAULT_MIN_WL_STEP_FRACTION = 0.9
-# clip_wl_to_currents: the most water-level cells (share of the valid ones)
-# that may lie outside the currents mask before the file is refused anyway.
-DEFAULT_MAX_CLIPPED_FRACTION = 0.10
 
 
 def subset(label, *, dataset_id, variables, bounds, start, end, nc_path, attempts=3, **extra):
@@ -215,71 +211,6 @@ def attach_waterlevel(arr, wl_ds, rid, wl_var, cfg=None):
         wl_hours.append(round((wl_times[i] - ref_time) / np.timedelta64(1, "h")))
     arr["wl"], arr["wl_valid"], arr["wl_hours"] = wl, wl_valid, wl_hours
     return arr
-
-
-def _clip_to_currents(rid, r, arr, hours):
-    """Drop water-level cells outside the currents mask, for models whose
-    water level is defined on more coastal cells than their currents (NWS:
-    the same 68-805 cells per region at every step, live 2026-12-15). Refuses
-    (False) when more than max_clipped_fraction of the water-level cells would
-    go, since that points to a misaligned grid rather than a coastline."""
-    max_frac = r.get("max_clipped_fraction", DEFAULT_MAX_CLIPPED_FRACTION)
-    cur = dict(zip(arr["hours"], arr["valid"]))
-    clipped, worst = [], 0
-    for h, wv in zip(hours, arr["wl_valid"]):
-        cv = cur.get(h)
-        if cv is None:  # hours without currents are reported by check_waterlevel
-            clipped.append(wv)
-            continue
-        out = int((wv & ~cv).sum())
-        n = int(wv.sum())
-        if n and out / n > max_frac:
-            print(f"  {rid}: water level not written: +{h} h has {out} of {n} cells outside "
-                  f"the currents mask (more than {100 * max_frac:.0f}%)", file=sys.stderr)
-            return False
-        worst = max(worst, out)
-        clipped.append(wv & cv)
-    arr["wl_valid"] = clipped
-    if worst:
-        print(f"  {rid}: water level clipped to the currents mask "
-              f"(up to {worst} cells per step)", file=sys.stderr)
-    return True
-
-
-def write_waterlevel(rid, r, arr, out_dir):
-    """Check the water-level fields and write `<rid>_wl_<datum>.grb2` if they
-    pass. Returns the path, or None (nothing written) when the check fails or
-    there is no water level. The hours are arr["wl_hours"] when a second
-    dataset set them, else the currents' hours."""
-    if arr["wl"] is None:
-        print(f"  {rid}: water level skipped: no usable water-level variable", file=sys.stderr)
-        return None
-    hours = arr["hours"] if arr.get("wl_hours") is None else arr["wl_hours"]
-    if r.get("clip_wl_to_currents"):
-        if not _clip_to_currents(rid, r, arr, hours):
-            return None
-    problems = check_waterlevel(arr["wl"], arr["wl_valid"], hours,
-                                currents_valid=arr["valid"], currents_hours=arr["hours"],
-                                cfg=r)
-    if problems:
-        print(f"  {rid}: water level failed checks, not written:", file=sys.stderr)
-        for p in problems:
-            print(f"    - {p}", file=sys.stderr)
-        return None
-    if len(hours) >= MIN_STEPS_FOR_TIDAL_CHECK:
-        # Logged so min_tidal_std_m can be tuned from the workflow logs.
-        always = np.stack(arr["wl_valid"]).all(axis=0)
-        std = np.std(np.stack([np.asarray(f)[always] for f in arr["wl"]]), axis=0)
-        print(f"  {rid}: water level median temporal std {float(np.median(std)):.3f} m",
-              file=sys.stderr)
-    wl_path = os.path.join(out_dir, wl_filename(rid, r["vertical_datum"]))
-    encode_scalar_grib2(
-        arr["lat0"], arr["lon0"], arr["inc_lat"], arr["inc_lon"], arr["ni"], arr["nj"],
-        arr["wl"], arr["wl_valid"], hours, arr["bd"], arr["bt"], wl_path,
-        category=CATEGORY_SURFACE_PROPERTIES, parameter=PARAM_SEA_LEVEL_DEVIATION,
-        bits_per_value=WL_BITS_PER_VALUE,
-    )
-    return wl_path
 
 
 def waterlevel_from_request(rid, r, arr, out_dir, wl_var, request, prepare=None):
