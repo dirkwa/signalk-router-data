@@ -313,7 +313,7 @@ def _dods_url_curvilinear(model_id: str, upper: str, cycle: str, d: date, kind: 
 
 def _target_grid(bounds: dict, target_res_deg: float) -> tuple:
     """Regular south->north / west->east lat/lon meshgrid spanning bounds,
-    matching the ascending-order convention _write_msg assumes for every
+    matching the ascending-order convention grib2_writer.write_msg assumes for every
     other model. Returns (lon_g, lat_g) each shaped (nj, ni), plus the 1-D
     lats/lons axes."""
     ni = max(2, int(round((bounds["max_lon"] - bounds["min_lon"]) / target_res_deg)) + 1)

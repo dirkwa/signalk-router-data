@@ -1,0 +1,33 @@
+name: Test tide-current scripts
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/tide-current/**'
+      - '.github/workflows/test-tide-current.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/tide-current/**'
+      - '.github/workflows/test-tide-current.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: |
+          pip install -q numpy eccodes pytest
+
+      - name: Run tests
+        run: python -m pytest -q scripts/tide-current/tests

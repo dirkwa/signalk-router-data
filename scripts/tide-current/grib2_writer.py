@@ -6,10 +6,12 @@
 Shared GRIB2 encoding tail for the daily current-forecast generators
 (generate_ofs_gribs.py, generate_ibi_gribs.py, generate_ciops_gribs.py, ...). Extracted once a second
 generator needed the identical output side: grid_simple packing, discipline
-10 "oceanographic" / category 1 "currents", params 2=u/3=v, bitmap-encoded
-missing values, regular_ll south->north / west->east scanning. Each caller
+10 "oceanographic", bitmap-encoded missing values, regular_ll
+south->north / west->east scanning. encode_grib2 writes currents
+(category 1, params 2=u/3=v); encode_scalar_grib2 writes one single-parameter
+field per hour (e.g. water level: category 3, param 1). Each caller
 owns everything upstream of this (fetching, pooling/regridding, per-model
-quirks) — this module only knows how to write already-regular-grid u/v
+quirks) — this module only knows how to write already-regular-grid
 arrays as GRIB2 messages, plus the wet-aware block-pooling helpers shared
 by the generators that downsample a regular native grid (OFS, CIOPS).
 
@@ -31,6 +33,19 @@ MISSING_VALUE = -9999.0
 # axis, as a fraction of the computed increment, before treating the grid
 # as non-uniform and aborting.
 UNIFORMITY_TOLERANCE_FRACTION = 0.03
+
+# GRIB2 product identification (discipline 10 = oceanographic products).
+DISCIPLINE_OCEANOGRAPHIC = 10
+# Category 1 "currents": param 2 = u (eastward), 3 = v (northward).
+CATEGORY_CURRENTS = 1
+# The plugin (src/gribcurrents.ts isCurrentField/buildSlots) pairs strictly on
+# params (2,3) or (0,1); u=1/v=2 would be silently misread as something else.
+PARAM_CURRENT_U = 2
+PARAM_CURRENT_V = 3
+# Category 3 "surface properties": param 1 = deviation of sea level from
+# mean, in metres.
+CATEGORY_SURFACE_PROPERTIES = 3
+PARAM_SEA_LEVEL_DEVIATION = 1
 
 
 def check_uniform(coords_1d: np.ndarray, inc: float, axis_name: str, label: str) -> None:
@@ -84,8 +99,13 @@ def pool_weighted(arr: np.ndarray, valid: np.ndarray, step: int) -> tuple:
     return mean, count
 
 
-def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, time_val, step, is_u,
-              bits_per_value=None):
+def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, time_val, step,
+              category, parameter, bits_per_value=None):
+    """Write one GRIB2 message (discipline 10) with the given parameterCategory
+    and parameterNumber to the open binary file `f`."""
+    if data.shape != (nj, ni) or valid.shape != (nj, ni):
+        raise ValueError(
+            f"write_msg: data/valid shape {data.shape}/{valid.shape} != (nj, ni) = {(nj, ni)}")
     import eccodes as ec
 
     gid = ec.codes_grib_new_from_samples("GRIB2")
@@ -115,13 +135,9 @@ def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, ti
         # that scan order.
         ec.codes_set(gid, "iScansNegatively", 0)
         ec.codes_set(gid, "jScansPositively", 1)
-        ec.codes_set(gid, "discipline", 10)
-        ec.codes_set(gid, "parameterCategory", 1)
-        # 2 = u-component (eastward), 3 = v-component (northward) — the
-        # plugin (src/gribcurrents.ts isCurrentField/buildSlots) pairs
-        # strictly on params (2,3) or (0,1); u=1/v=2 would be silently
-        # misread as something else entirely.
-        ec.codes_set(gid, "parameterNumber", 2 if is_u else 3)
+        ec.codes_set(gid, "discipline", DISCIPLINE_OCEANOGRAPHIC)
+        ec.codes_set(gid, "parameterCategory", category)
+        ec.codes_set(gid, "parameterNumber", parameter)
         ec.codes_set(gid, "packingType", "grid_simple")
         # None keeps eccodes' default (24 bits). 12 bits still resolves
         # currents to ~1 mm/s; see generate_dcsm_gribs.py.
@@ -137,8 +153,7 @@ def write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, date_val, ti
         ec.codes_release(gid)
 
 
-def encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, all_u, all_v, all_valid_u, all_valid_v, hours, bd, bt, path,
-                 bits_per_value=None):
+def _write_atomic(path, write_all):
     # Written to a temp name and renamed only on success: the workflows
     # upload every ./*.grb2 in the output dir, so a failed encode must never
     # leave a truncated file under the final name (it would clobber the
@@ -146,11 +161,7 @@ def encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, all_u, all_v, all_valid_u
     tmp = path + ".tmp"
     try:
         with open(tmp, "wb") as f:
-            for h, u, v, valid_u, valid_v in zip(hours, all_u, all_v, all_valid_u, all_valid_v):
-                write_msg(f, u, valid_u, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h, True,
-                          bits_per_value)
-                write_msg(f, v, valid_v, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h, False,
-                          bits_per_value)
+            write_all(f)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -158,6 +169,33 @@ def encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, all_u, all_v, all_valid_u
         except OSError:
             pass
         raise
+
+
+def encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, all_u, all_v, all_valid_u, all_valid_v, hours, bd, bt, path,
+                 bits_per_value=None):
+    """Write u/v current messages (category 1, params 2/3), one u+v pair per
+    hour, atomically. The per-hour sequences must have equal length."""
+    def write_all(f):
+        for h, u, v, valid_u, valid_v in zip(hours, all_u, all_v, all_valid_u, all_valid_v, strict=True):
+            write_msg(f, u, valid_u, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h,
+                      CATEGORY_CURRENTS, PARAM_CURRENT_U, bits_per_value)
+            write_msg(f, v, valid_v, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h,
+                      CATEGORY_CURRENTS, PARAM_CURRENT_V, bits_per_value)
+
+    _write_atomic(path, write_all)
+
+
+def encode_scalar_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, fields, valids, hours, bd, bt, path, *,
+                        category, parameter, bits_per_value=None):
+    """Write one message per hour of a single scalar parameter (e.g. water
+    level: CATEGORY_SURFACE_PROPERTIES / PARAM_SEA_LEVEL_DEVIATION). Same grid
+    conventions and atomic temp-file + rename behaviour as encode_grib2."""
+    def write_all(f):
+        for h, data, valid in zip(hours, fields, valids, strict=True):
+            write_msg(f, data, valid, lat0, lon0, inc_lat, inc_lon, ni, nj, bd, bt, h,
+                      category, parameter, bits_per_value)
+
+    _write_atomic(path, write_all)
 
 
 def retry(fn, *, label, attempts=3, delay=30, **kwargs):
