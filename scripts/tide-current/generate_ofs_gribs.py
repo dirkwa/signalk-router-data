@@ -185,22 +185,31 @@ def _extract_zeta(ds: xr.Dataset) -> np.ndarray:
     return ds["zeta"].isel(time=0).values.astype(np.float64)
 
 
-def _extract_depth(ds: xr.Dataset, shape, what: str, name: str, mid: str):
-    """Bathymetry (m, positive down) on the model grid, or None when the
-    variable is absent, unreadable or of another shape (printed once per
-    call: once per model for the regulargrid models, once per file for the
-    curvilinear ones; water level then falls back to "finite currents" as its
-    only wet test). A transient error reading it therefore disables the
-    dry-cell check for that model's run, not just for one hour."""
+def _extract_depth(ds: xr.Dataset, shape, name: str, mid: str):
+    """Bathymetry (m, positive down) on the model grid as (depth, read_failed).
+
+    - present and readable: (array, False)
+    - absent from the product, or of another shape: (None, False); printed.
+      The product has no bathymetry, so water level falls back to "finite
+      currents" as its only wet test.
+    - present but the read raised: (None, True); printed. The caller must NOT
+      fall back (dry cells would enter the water level): it drops water level
+      for that hour or file and tries again later."""
+    if name not in ds:
+        print(f"    {mid}: no {name} variable; water level is not checked for dry cells",
+              file=sys.stderr)
+        return None, False
     try:
         depth = ds[name].values.astype(np.float64)
-        if depth.shape != tuple(shape):
-            raise ValueError(f"shape {depth.shape} differs from {tuple(shape)}")
-        return depth
     except Exception as e:
-        print(f"    {mid}: no usable {name} ({type(e).__name__}: {e}); {what} "
-              f"is not checked for dry cells", file=sys.stderr)
-        return None
+        print(f"    {mid}: {name} unreadable ({type(e).__name__}: {e}); no water level "
+              f"from this hour/file, will retry", file=sys.stderr)
+        return None, True
+    if depth.shape != tuple(shape):
+        print(f"    {mid}: {name} shape {depth.shape} differs from {tuple(shape)}; water "
+              f"level is not checked for dry cells", file=sys.stderr)
+        return None, False
+    return depth, False
 
 
 def _native_spacing(lat: np.ndarray, lon: np.ndarray, mid: str) -> float:
@@ -248,6 +257,7 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
 
     mask = None  # native-resolution, flip-applied land/sea mask
     bathy = None  # same grid and flips: bathymetry, for the water-level wet test
+    bathy_known = False  # True once h was read, or found absent (fallback rule)
     pool_step = None
     flip_j = flip_i = False
     lat_p = lon_p = None
@@ -275,8 +285,6 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                 # fetched exactly once, not re-downloaded per file.
                 lat, lon, mask = _extract_grid(ds)
                 nr = _native_spacing(lat, lon, mid)
-                bathy = (_extract_depth(ds, mask.shape, "water level", "h", mid)
-                         if waterlevel else None)
 
                 # Defensive: encode as ascending south->north / west->east
                 # regardless of the source's storage order (regulargrid
@@ -289,15 +297,11 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                     lat = lat[::-1, :]
                     lon = lon[::-1, :]
                     mask = mask[::-1, :]
-                    if bathy is not None:
-                        bathy = bathy[::-1, :]
                 flip_i = lat.shape[1] > 1 and lon[0, -1] < lon[0, 0]
                 if flip_i:
                     lat = lat[:, ::-1]
                     lon = lon[:, ::-1]
                     mask = mask[:, ::-1]
-                    if bathy is not None:
-                        bathy = bathy[:, ::-1]
 
                 target_res = m.get("target_res_deg", DEFAULT_RES_DEG)
                 pool_step = _pool_step(nr, target_res)
@@ -319,7 +323,18 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
 
             u, v = _extract_uv(ds)
             z = None
-            if waterlevel:
+            if waterlevel and not bathy_known:
+                # Read h once (flipped like mask). A failed read is retried at
+                # the next hour and meanwhile drops water level for this hour:
+                # no fallback to the finite-currents rule, which would let dry
+                # cells in.
+                depth, depth_failed = _extract_depth(ds, mask.shape, "h", mid)
+                if not depth_failed:
+                    bathy_known = True
+                    if depth is not None:
+                        bathy = depth[::-1, :] if flip_j else depth
+                        bathy = bathy[:, ::-1] if flip_i else bathy
+            if waterlevel and bathy_known:
                 try:
                     z = _extract_zeta(ds)
                 except Exception as e:
@@ -485,8 +500,11 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
             zeta_all = None
             depth = None
             if waterlevel:
-                depth = _extract_depth(ds, wet.shape, "water level", "depth", mid)
+                depth, depth_failed = _extract_depth(ds, wet.shape, "depth", mid)
                 try:
+                    if depth_failed:
+                        # no fallback to finite currents: dry cells would get in
+                        raise ValueError("depth unreadable")
                     zeta_all = ds["zeta"].values.astype(np.float64)
                     if zeta_all.shape != (len(times),) + wet.shape:
                         raise ValueError(f"zeta shape {zeta_all.shape} differs from "

@@ -128,10 +128,11 @@ def wl_hour_usable(r, wl_valid, cur_valid):
     (default as in check_waterlevel) of that hour's currents cells, e.g. a
     readable but all-NaN field. Such an hour is dropped like a missing one, so
     enough_wl_steps decides whether the file is still worth writing, instead of
-    one bad hour failing the whole check."""
+    one bad hour failing the whole check. An hour without any currents cell
+    is unusable too: it would leave check_waterlevel an empty intersection."""
     n_cur = int(cur_valid.sum())
     if n_cur == 0:
-        return True
+        return False
     return int(wl_valid.sum()) / n_cur >= r.get("min_wet_fraction", DEFAULT_MIN_WET_FRACTION)
 
 

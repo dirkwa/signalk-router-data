@@ -49,6 +49,7 @@ import argparse
 import os
 import sys
 import threading
+import time
 import traceback
 import urllib.error
 import urllib.request
@@ -80,6 +81,10 @@ MAX_ABS_VELOCITY = 20.0
 # the file's valid_min/max (+-30 m); outliers between 12 m and that are left to
 # check_waterlevel's 12 m rule, which fails the file instead of hiding them.
 FILL_GUARD_WL_M = 100.0
+# Water level is given up for a domain after this many hours whose SSH fetch
+# failed (circuit breaker): a hung SSH endpoint would otherwise cost every hour
+# two timeouts while the velocities are fine.
+SSH_MAX_FAILED_HOURS = 3
 # How many past days of runs to probe when looking for a complete run.
 SEARCH_DAYS = 2
 
@@ -202,22 +207,44 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
     # Set once water level is given up for the whole domain: no further SSH
     # files are fetched (fetch_hour runs in the download threads).
     wl_off = threading.Event()
+    ssh_failed = {"n": 0}
+    ssh_lock = threading.Lock()
+
+    def fetch_ssh(h, attempts=2, delay=5):
+        """The SSH file of hour h, or None when water level is off. wl_off is
+        checked before every attempt (also the one after the backoff); a
+        request already started may still finish. After SSH_MAX_FAILED_HOURS
+        failed hours water level is given up for the domain."""
+        url = eccc_ciops.wl_file_url(domain, run_date, run_hour, h)
+        for attempt in range(1, attempts + 1):
+            if wl_off.is_set():
+                return None
+            try:
+                return _fetch(url)
+            except Exception as e:
+                if attempt < attempts:
+                    print(f"  {label} SSH+{h:03d}: attempt {attempt}/{attempts} failed "
+                          f"({type(e).__name__}: {e}); retrying in {delay}s", file=sys.stderr)
+                    time.sleep(delay)
+                    continue
+                print(f"  {label} +{h:03d}h: no sea surface height ({type(e).__name__}: {e})",
+                      file=sys.stderr)
+        with ssh_lock:
+            ssh_failed["n"] += 1
+            if ssh_failed["n"] >= SSH_MAX_FAILED_HOURS and not wl_off.is_set():
+                print(f"  {label}: sea surface height failed for {ssh_failed['n']} hours; "
+                      f"no water level for this domain", file=sys.stderr)
+                wl_off.set()
+        return None
 
     def fetch_hour(h):
         ux = retry(_fetch, label=f"{label} X+{h:03d}",
                    url=eccc_ciops.file_url(domain, run_date, run_hour, "X", h))
         vy = retry(_fetch, label=f"{label} Y+{h:03d}",
                    url=eccc_ciops.file_url(domain, run_date, run_hour, "Y", h))
-        sb = None
-        if waterlevel and not wl_off.is_set():
-            # Water level never costs the currents hour: fewer attempts than
-            # the velocities (a missing file is not worth a long wait x hours).
-            try:
-                sb = retry(_fetch, label=f"{label} SSH+{h:03d}", attempts=2, delay=5,
-                           url=eccc_ciops.wl_file_url(domain, run_date, run_hour, h))
-            except Exception as e:
-                print(f"  {label} +{h:03d}h: no sea surface height ({type(e).__name__}: {e})",
-                      file=sys.stderr)
+        # Water level never costs the currents hour: fewer attempts than the
+        # velocities (a missing file is not worth a long wait x hours).
+        sb = fetch_ssh(h) if waterlevel else None
         return h, ux, vy, sb
 
     with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:

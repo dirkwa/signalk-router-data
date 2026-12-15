@@ -69,10 +69,12 @@ def _check_pair(tmp_path, rid, hours):
     assert wl_hours == hours and set(wl_hours) <= set(cur_hours)
     assert {(m["disc"], m["cat"], m["par"], m["bits"]) for m in wl} == {(10, 3, 1, 12)}
     by_hour = {m["step"]: m for m in cur_u}
+    v_by_hour = {m["step"]: m for m in cur_v}
     for m in wl:
         c = by_hour[m["step"]]
         assert m["grid"] == c["grid"] and m["date"] == c["date"]
-        assert not (m["ok"] & ~c["ok"]).any()
+        # water level only where both components are valid
+        assert not (m["ok"] & ~(c["ok"] & v_by_hour[m["step"]]["ok"])).any()
         assert np.isfinite(m["vals"][m["ok"]]).all()
     return cur, wl
 
@@ -92,12 +94,30 @@ def _model(**kw):
     return m
 
 
+class _FailingVar:
+    """Dataset stand-in whose `name` variable is present but cannot be read."""
+
+    def __init__(self, ds, name):
+        self.ds, self.name, self.encoding = ds, name, {}
+
+    def __contains__(self, key):
+        return key in self.ds
+
+    def __getitem__(self, key):
+        if key == self.name:
+            raise OSError("transient read error")
+        return self.ds[key]
+
+    def close(self):
+        self.ds.close()
+
+
 def _hour_of(url):
     return int(url.split(".regulargrid.f")[1][:3])
 
 
 def _regular_ds(h, *, zeta="tide", desc_lat=False, desc_lon=False, amp=0.5, nan_zeta_hours=(), dry_zeta=None,
-                 shallow=False, no_h=False):
+                 shallow=False, no_h=False, v_nan_block=False):
     lat1 = 37.0 + SPACING * np.arange(NY)
     lon1 = -122.0 + SPACING * np.arange(NX)
     lat, lon = np.meshgrid(lat1, lon1, indexing="ij")
@@ -121,6 +141,8 @@ def _regular_ds(h, *, zeta="tide", desc_lat=False, desc_lon=False, amp=0.5, nan_
             u[jj, ii] = v[jj, ii] = np.nan
             z[jj, ii] = dry_zeta
     # varies by row and column, so a wrongly flipped copy gives other values
+    if v_nan_block:  # a whole pooled block where only v is missing
+        v[10:12, 10:12] = np.nan
     bathy = 10.0 + 0.5 * np.arange(NY)[:, None] + 0.1 * np.arange(NX)[None, :]
     if shallow:
         # Finite u/v on cells that are dry in ROMS: zeta = bed level + 5 cm.
@@ -150,7 +172,7 @@ def _regular_ds(h, *, zeta="tide", desc_lat=False, desc_lon=False, amp=0.5, nan_
 
 @pytest.fixture
 def fake_regular(monkeypatch):
-    state = {"kw": {}, "no_zeta_hours": (), "missing_hours": (), "opened": 0}
+    state = {"kw": {}, "no_zeta_hours": (), "missing_hours": (), "opened": 0, "h_fail_hours": ()}
 
     def _open(dods_url, s3_url, source):
         h = _hour_of(dods_url)
@@ -160,7 +182,8 @@ def fake_regular(monkeypatch):
         kw = dict(state["kw"])
         if h in state["no_zeta_hours"]:
             kw["zeta"] = None
-        return _regular_ds(h, **kw)
+        ds = _regular_ds(h, **kw)
+        return _FailingVar(ds, "h") if h in state["h_fail_hours"] else ds
 
     monkeypatch.setattr(ofs, "_open_dataset", _open)
     return state
@@ -302,12 +325,41 @@ def test_regular_flipped_grid_with_dry_cells_matches_ascending(tmp_path, fake_re
     assert (a / "t_currents.grb2").read_bytes() == (b / "t_currents.grb2").read_bytes()
 
 
+def test_regular_transient_h_failure_drops_the_hour_and_keeps_screening(tmp_path, fake_regular, capsys):
+    fake_regular["kw"] = {"shallow": True}
+    fake_regular["h_fail_hours"] = (1,)
+    path, wl_ok = _run_regular(tmp_path)
+    assert wl_ok
+    cur, wl = _check_pair(tmp_path, "t", list(range(2, 11)))  # hour 1: no water level
+    assert sorted({m["step"] for m in cur}) == list(range(1, 11))
+    cu = [c for c in cur if c["par"] == 2]
+    assert all(c["ok"][5, 5] and not m["ok"][5, 5] for m, c in zip(wl, cu[1:]))  # dry block still out
+    assert "unreadable" in capsys.readouterr().err
+
+
+def test_regular_h_never_readable_gives_no_waterlevel_not_a_fallback(tmp_path, fake_regular):
+    fake_regular["h_fail_hours"] = tuple(range(1, 11))
+    path, wl_ok = _run_regular(tmp_path)
+    assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
+
+
+def test_regular_cell_with_only_v_missing_is_not_in_waterlevel(tmp_path, fake_regular):
+    fake_regular["kw"] = {"v_nan_block": True}
+    path, wl_ok = _run_regular(tmp_path)
+    assert wl_ok
+    cur, wl = _check_pair(tmp_path, "t", list(range(1, 11)))
+    u0 = next(c for c in cur if c["par"] == 2)
+    v0 = next(c for c in cur if c["par"] == 3)
+    assert u0["ok"][5, 5] and not v0["ok"][5, 5]
+    assert not wl[0]["ok"][5, 5] and wl[0]["ok"][5, 4] and wl[0]["ok"][4, 5]
+
+
 def test_regular_without_h_falls_back_to_finite_currents(tmp_path, fake_regular, capsys):
     fake_regular["kw"] = {"no_h": True}
     path, wl_ok = _run_regular(tmp_path)
     assert wl_ok
     _check_pair(tmp_path, "t", list(range(1, 11)))
-    assert capsys.readouterr().err.count("no usable h") == 1
+    assert capsys.readouterr().err.count("no h variable") == 1
 
 
 def test_regular_waterlevel_is_stored_as_float32(tmp_path, fake_regular, monkeypatch):
@@ -404,13 +456,14 @@ CURV_MODEL = {
 
 @pytest.fixture
 def fake_curv(monkeypatch):
-    state = {"kw": {}, "missing_kinds": ()}
+    state = {"kw": {}, "missing_kinds": (), "depth_fails": False}
 
     def _open(dods_url, s3_url, source):
         kind = "nowcast" if "nowcast" in dods_url else "forecast"
         if kind in state["missing_kinds"]:
             raise OSError("missing")
-        return _curv_ds(kind, **state["kw"])
+        ds = _curv_ds(kind, **state["kw"])
+        return _FailingVar(ds, "depth") if state["depth_fails"] else ds
 
     monkeypatch.setattr(ofs, "_open_dataset", _open)
     return state
@@ -452,12 +505,20 @@ def test_curvilinear_dry_cells_with_finite_currents_are_not_water(tmp_path, fake
     assert all(m["vals"][m["ok"]].min() > -1.0 for m in wl)
 
 
+def test_curvilinear_unreadable_depth_gives_no_waterlevel_not_a_fallback(tmp_path, fake_curv, capsys):
+    fake_curv["depth_fails"] = True
+    fake_curv["kw"] = {"shallow": True}
+    path, wl_ok = _run_curv(tmp_path)
+    assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
+    assert "depth unreadable" in capsys.readouterr().err
+
+
 def test_curvilinear_without_depth_falls_back(tmp_path, fake_curv, capsys):
     fake_curv["kw"] = {"no_depth": True}
     path, wl_ok = _run_curv(tmp_path)
     assert wl_ok
     _check_pair(tmp_path, "t", list(range(-5, 9)))
-    assert "no usable depth" in capsys.readouterr().err
+    assert "no depth variable" in capsys.readouterr().err
 
 
 def test_curvilinear_waterlevel_is_stored_as_float32(tmp_path, fake_curv, monkeypatch):
@@ -703,7 +764,7 @@ def test_ciops_all_ssh_missing_keeps_currents(tmp_path, datamart, capsys):
     path, wl_ok = _run_ciops(tmp_path)["t"]
     assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
     assert (tmp_path / "t_currents.grb2").read_bytes() == (ref / "t_currents.grb2").read_bytes()
-    assert "only 0 of 10" in capsys.readouterr().err
+    assert "no water level for this domain" in capsys.readouterr().err
 
 
 def test_ciops_grid_length_mismatch_drops_waterlevel_not_currents(tmp_path, datamart, capsys):
@@ -799,6 +860,16 @@ def test_enough_wl_steps(capsys):
     assert waterlevel_writer.enough_wl_steps("t", {"min_wl_step_fraction": 0.8}, 8, 10)
     assert not waterlevel_writer.enough_wl_steps("t", {}, 0, 10)
     assert "only 8 of 10" in capsys.readouterr().err
+
+
+def test_wl_hour_usable():
+    ok = np.ones((2, 2), bool)
+    assert waterlevel_writer.wl_hour_usable({}, ok, ok)
+    assert not waterlevel_writer.wl_hour_usable({}, ~ok, ok)  # nothing wet
+    assert not waterlevel_writer.wl_hour_usable({}, ok, ~ok)  # no currents cell at all
+    half = np.array([[True, False], [False, False]])
+    assert waterlevel_writer.wl_hour_usable({"min_wet_fraction": 0.25}, half, ok)
+    assert not waterlevel_writer.wl_hour_usable({}, half, ok)
 
 
 def test_try_write_waterlevel_never_raises(tmp_path, capsys):
@@ -906,3 +977,38 @@ def test_ciops_stops_fetching_ssh_once_waterlevel_is_given_up(tmp_path, datamart
     assert path and not wl_ok
     ssh_hours = sorted(_hour_from_url(u) for u in datamart.urls if "SeaSfcHeight" in u)
     assert ssh_hours and max(ssh_hours) <= 3  # 3 only if the worker got there first
+
+
+def test_ciops_circuit_breaker_stops_ssh_attempts_but_keeps_currents(tmp_path, datamart, monkeypatch, capsys):
+    monkeypatch.setattr(ciops, "DOWNLOAD_WORKERS", 1)
+    datamart.missing = set(range(1, 21))
+    path, wl_ok = _run_ciops(tmp_path, hours=list(range(1, 21)))["t"]
+    assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
+    ssh = [u for u in datamart.urls if "SeaSfcHeight" in u]
+    assert len(ssh) == 2 * ciops.SSH_MAX_FAILED_HOURS  # two attempts for each of the first 3 hours
+    assert "failed for 3 hours" in capsys.readouterr().err
+    assert len({m["step"] for m in _decode(tmp_path / "t_currents.grb2")}) == 20
+
+
+def test_ciops_checks_waterlevel_off_before_the_retry(tmp_path, monkeypatch):
+    # wl_off set while an attempt is failing: the retry after the backoff must
+    # not start another request.
+    import types
+    calls = []
+    gate = threading.Event()
+
+    def fake_fetch(url):
+        calls.append(url)
+        if "SeaSfcHeight" in url:
+            gate.set()  # the domain gives up water level during this attempt
+            raise OSError("down")
+        return b""
+
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr(ciops, "_fetch", fake_fetch)
+    monkeypatch.setattr(ciops, "threading", types.SimpleNamespace(
+        **{**vars(threading), "Event": lambda: gate}))
+    monkeypatch.setattr(ciops, "_read_component", lambda *a: (_ for _ in ()).throw(RuntimeError("stop")))
+    with pytest.raises(RuntimeError, match="stop"):
+        ciops.process_domain("east", ["t"], RUN_DATE, RUN_HOUR, [1], str(tmp_path))
+    assert len([u for u in calls if "SeaSfcHeight" in u]) == 1
