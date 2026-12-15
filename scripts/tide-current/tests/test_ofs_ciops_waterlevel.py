@@ -609,12 +609,10 @@ def test_ofs_main_model_can_opt_out_of_waterlevel(monkeypatch, tmp_path):
     assert seen == [("a", False), ("b", True)]
 
 
-def test_sjrofs_has_no_waterlevel_yet():
+def test_only_models_that_opt_out_have_no_waterlevel():
     import nos_ofs
-    assert nos_ofs.CURVILINEAR_MODELS["sjrofs"]["waterlevel"] is False
     assert all(m.get("waterlevel", True)
-               for k, m in {**nos_ofs.MODELS, **nos_ofs.CURVILINEAR_MODELS}.items()
-               if k != "sjrofs")
+               for m in {**nos_ofs.MODELS, **nos_ofs.CURVILINEAR_MODELS}.values())
 
 
 # ---------------------------------------------------------------------- CIOPS

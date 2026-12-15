@@ -54,10 +54,13 @@ block-pooling an already-regular native grid. Verified live 2026-07-23:
   - time units/base_date differ per model (NYOFS: days since 2008-01-01;
     SJROFS: days since 2016-01-01) — read from each file's own attributes,
     never hardcoded.
-  - nowcast.nc and forecast.nc do NOT overlap or share a timestamp, but
-    they're also not perfectly hourly-contiguous across the boundary (a
-    1-2 h gap is normal) — concatenate each file's own timestamps as-is,
-    don't assume/fabricate a fixed hourly grid across the two files.
+  - NYOFS: nowcast.nc and forecast.nc do not share a timestamp, but they're
+    not perfectly hourly-contiguous across the boundary either (a 1-2 h gap
+    is normal). SJROFS: times sit on the half hour (+0.502, +1.498, ... h with
+    float32 jitter) and the last nowcast time IS the first forecast time.
+    Don't assume or fabricate a fixed hourly grid across the two files: the
+    generator concatenates both, drops the duplicate boundary time, and
+    interpolates half-hour models to whole hours.
 """
 
 import json
@@ -306,13 +309,9 @@ CURVILINEAR_MODELS = {
         "target_res_deg": 0.005,
         "vertical_datum": "model_native",
         "clip_wl_to_currents": True,
-        # No water level yet. SJROFS output times sit on the half hour with
-        # float32 jitter (e.g. +0.502, +1.498, +2.5 h; checked live on the
-        # t11z 2026-12-15 files), and the last nowcast time equals the first
-        # forecast time. Rounding to whole hours gives repeated steps, which
-        # the water-level check refuses. Needs time interpolation to whole
-        # hours (for the currents too) before it can be switched on.
-        "waterlevel": False,
+        # Output times sit on the half hour with float32 jitter (e.g. +0.502,
+        # +1.498, +2.5 h; checked live on the t11z 2026-12-15 files), so the
+        # generator interpolates them to whole hours (#41).
         "nowcast_hours": 6,
         "forecast_hours": 49,
     },
