@@ -24,6 +24,8 @@ def wl_file(rid="r1", datum="model_native", method="raw", tag="native", **extra)
     f = {"region_id": rid, "currents_region_id": rid,
          "boundary_geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]},
          "url_template": f"https://x/{rid}_wl_{tag}.grb2",
+         "name": f"Region {rid}", "description": "d", "type": "forecast",
+         "forecast_hours": [0], "cycle_hours": ["00"],
          "vertical_datum": datum, "datum_method": method}
     f.update(extra)
     return f
@@ -426,3 +428,21 @@ def test_validator_crash_is_reported_and_currents_kept(monkeypatch):
     fragments, errs = gi.accept_fragments([copy.deepcopy(IBI_CURRENTS), wl_source()], "x.py")
     assert [s["id"] for s in fragments] == ["toy"]
     assert any("could not validate" in e and "boom" in e for e in errs)
+
+
+@pytest.mark.parametrize("field,value,needle", [
+    ("name", None, "missing 'name'"),
+    ("description", "", "missing 'description'"),
+    ("type", "hindcast", "'type' must be"),
+    ("type", None, "'type' must be"),
+    ("forecast_hours", [], "'forecast_hours' must be"),
+    ("forecast_hours", None, "'forecast_hours' must be"),
+    ("cycle_hours", "00", "'cycle_hours' must be"),
+])
+def test_template_file_fields_required(field, value, needle):
+    f = wl_file("r1")
+    if value is None:
+        del f[field]
+    else:
+        f[field] = value
+    assert any(needle in e for e in errors_of(wl_source([f])))

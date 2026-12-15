@@ -161,6 +161,15 @@ def _validate_waterlevel(src: dict) -> list[str]:
             seen_currents.add(crid)
         if not _is_str(entry.get("url_template")):
             errors.append(f"  {where}: missing 'url_template'")
+        # Template-file fields (spec 3.3); consumers need them to schedule downloads.
+        for key in ("name", "description"):
+            if not _is_str(entry.get(key)):
+                errors.append(f"  {where}: missing '{key}'")
+        if entry.get("type") not in ("forecast", "nowcast"):
+            errors.append(f"  {where}: 'type' must be 'forecast' or 'nowcast'")
+        for key in ("forecast_hours", "cycle_hours"):
+            if not (isinstance(entry.get(key), list) and entry[key]):
+                errors.append(f"  {where}: '{key}' must be a non-empty array")
         geom = entry.get("boundary_geometry")
         if not (isinstance(geom, dict) and geom.get("type") in ("Polygon", "MultiPolygon")
                 and isinstance(geom.get("coordinates"), list) and geom["coordinates"]):
