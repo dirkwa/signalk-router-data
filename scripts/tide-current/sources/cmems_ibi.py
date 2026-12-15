@@ -89,6 +89,7 @@ REGIONS = {
         "bounds": {"min_lat": 41.5, "max_lat": 43.7, "min_lon": -9.5, "max_lon": -8.0},
         "target_res_deg": 0.0278,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "ibi_biscay": {
         "name": "Bay of Biscay",
@@ -98,6 +99,7 @@ REGIONS = {
         "bounds": {"min_lat": 43.0, "max_lat": 47.0, "min_lon": -4.5, "max_lon": -1.0},
         "target_res_deg": 0.0278,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "ibi_portugal": {
         "name": "Portugal (Atlantic Coast & Algarve)",
@@ -109,6 +111,7 @@ REGIONS = {
         "bounds": {"min_lat": 36.9, "max_lat": 41.7, "min_lon": -9.6, "max_lon": -6.7},
         "target_res_deg": 0.0278,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
     "ibi_gulf_of_cadiz": {
         "name": "Gulf of Cadiz & Gibraltar Strait",
@@ -122,6 +125,7 @@ REGIONS = {
         "bounds": {"min_lat": 35.75, "max_lat": 37.3, "min_lon": -7.6, "max_lon": -5.3},
         "target_res_deg": 0.0278,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
     },
 }
 
