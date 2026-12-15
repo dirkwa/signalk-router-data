@@ -34,6 +34,12 @@ Issue #5. Source facts (checked on the live server, Nov 2026):
     (Saltstraumen, Rystraumen: no wet cell), so they carry no current here.
     Wider tidal streams are resolved (Moskstraumen peaks ~1.8 m/s).
 
+Water level (zeta, written by generate_norkyst_gribs.py, not advertised in the
+catalog yet): "Sea surface height above geoid", so it includes the mean dynamic
+topography and is not MSL (spatial mean about -0.3 m): vertical_datum is
+model_native. The model has no wetting/drying (depth >= 10 m on every wet
+cell), and the zeta mask equals the surface u mask.
+
 Sizing: the model is regridded to a regular lat/lon grid and encoded at 12
 bits per value (see sources/rws_dcsm.py for the packing reasoning). Open sea
 farther than offshore_km from land is left out (bitmap missing) to keep the
@@ -67,6 +73,7 @@ DATASET_URL = "https://thredds.met.no/thredds/dodsC/fou-hi/norkystv3_800m_m00_be
 # offshore_km: open sea farther than this from land is left out (bitmap
 # missing), see the sizing notes above.
 # bits_per_value: GRIB2 simple-packing bits (12 halves the 24-bit default).
+# vertical_datum: of the water-level file (zeta), see the docstring.
 REGIONS = {
     "norkyst_south": {
         "name": "Skagerrak, Oslofjord & Sørlandet",
@@ -78,6 +85,9 @@ REGIONS = {
         "target_res_lon_deg": 0.0140,
         "offshore_km": 25,
         "bits_per_value": 12,
+        "vertical_datum": "model_native",
+        # Near the Skagerrak amphidrome: hourly std median ~0.11 m, p5 ~0.05 m.
+        "min_tidal_std_m": 0.02,
         "forecast_hours": 72,
     },
     "norkyst_west": {
@@ -90,6 +100,7 @@ REGIONS = {
         "target_res_lon_deg": 0.0229,
         "offshore_km": 15,
         "bits_per_value": 12,
+        "vertical_datum": "model_native",
         "forecast_hours": 72,
     },
     "norkyst_nordland": {
@@ -102,6 +113,7 @@ REGIONS = {
         "target_res_lon_deg": 0.0264,
         "offshore_km": 25,
         "bits_per_value": 12,
+        "vertical_datum": "model_native",
         "forecast_hours": 72,
     },
     "norkyst_north": {
@@ -114,6 +126,7 @@ REGIONS = {
         "target_res_lon_deg": 0.0411,
         "offshore_km": 25,
         "bits_per_value": 12,
+        "vertical_datum": "model_native",
         "forecast_hours": 72,
     },
 }
