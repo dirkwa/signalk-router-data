@@ -16,6 +16,8 @@ on:
       - 'scripts/tide-current/sources/cmems_bal.py'
       - 'scripts/tide-current/generate_bal_gribs.py'
       - 'scripts/tide-current/grib2_writer.py'
+      - 'scripts/tide-current/cmems_common.py'
+      - 'scripts/tide-current/waterlevel.py'
       - '.github/workflows/generate-bal-gribs.yml'
   workflow_dispatch:
 

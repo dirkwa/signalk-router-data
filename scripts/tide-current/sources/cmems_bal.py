@@ -98,6 +98,20 @@ DATASET_ID = "cmems_mod_bal_phy_anfc_PT1H-i"
 # Shallowest model level is 0.5016 m; asking for 0..1 m returns just that one.
 SURFACE_MAX_DEPTH_M = 1.0
 
+# Water level is `sla` (sea_surface_height_above_sea_level, m) in the same
+# dataset. It has no depth axis, so it is requested separately, without the
+# depth bounds above, and attached by cmems_common.attach_waterlevel. What it
+# is referenced to is not documented, so it is tagged model_native
+# (`<rid>_wl_native.grb2`); the datum question is tracked in #28.
+WL_VARIABLE = "sla"
+
+# "Signal is alive" floor for the water-level check (it catches a frozen or
+# constant field, not a wrong tide). The Baltic is practically tideless
+# (centimetres; the signal is wind surge and seiches), so the 0.05 m default
+# would fail correct data on a calm week. A frozen field has std 0, so 1 mm
+# still catches it.
+MIN_TIDAL_STD_M = 0.001
+
 # Native, non-square step (see module docstring) — kept at native resolution
 # like IBI/NWS/MED; regions are sized to stay below ~10 MB at 72 h.
 _RES_LAT = 0.016666397548739692
@@ -112,6 +126,8 @@ def _region(name, description, bounds):
         "target_res_lat_deg": _RES_LAT,
         "target_res_lon_deg": _RES_LON,
         "forecast_hours": 72,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": MIN_TIDAL_STD_M,
     }
 
 
