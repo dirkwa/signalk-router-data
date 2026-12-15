@@ -23,7 +23,7 @@ try:
 except ImportError:
     USE_CARTOPY = False
 
-from source_type_labels import label_for, style_for
+from source_type_labels import coverage_sources, label_for, style_for
 
 
 def _polygon_area_deg(geom):
@@ -49,7 +49,7 @@ def main():
     with open(args.index) as f:
         index = json.load(f)
 
-    sources = index.get("sources", [])
+    sources = coverage_sources(index.get("sources", []))
     if not sources:
         print("  [SKIP] coverage map — no sources", file=sys.stderr)
         return

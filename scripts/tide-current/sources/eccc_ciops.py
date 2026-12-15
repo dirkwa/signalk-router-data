@@ -58,9 +58,16 @@ against real output.
 """
 
 import json
+import os
 import sys
 
 PUBLISH_TO_CATALOG = True
+# Gate for the water-level source (`<id>_waterlevel`). It is emitted only when
+# the currents source is, and only for regions that write a water-level file.
+PUBLISH_WATERLEVEL_TO_CATALOG = True
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from catalog_waterlevel import emit  # noqa: E402
 
 GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/download/ciops-currents-latest"
 
@@ -285,7 +292,8 @@ def main() -> None:
         "files": files_entries,
     }
 
-    json.dump(source, sys.stdout, indent=2)
+    json.dump(emit(source, REGIONS, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG),
+              sys.stdout, indent=2)
     print()
 
 

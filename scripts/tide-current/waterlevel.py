@@ -25,28 +25,21 @@ Requires: numpy.
 
 import numpy as np
 
+# Datum vocabulary lives in datum_vocab (stdlib only); re-exported here.
+from datum_vocab import (  # noqa: F401
+    DATUM_METHODS, DATUM_S100, DATUM_TAGS, METHODS_FOR_DATUM, wl_filename,
+)
+
 # 12 bits over a ~16 m range (+-8 m) is a ~4 mm step, well below the
 # accuracy of the models themselves, and about half the size of the writer's
 # 24-bit default.
 WL_BITS_PER_VALUE = 12
-
-# Region config "vertical_datum" -> file name tag.
-DATUM_TAGS = {"model_native": "native", "msl": "msl", "lat": "lat", "mllw": "mllw", "chs_cd": "cd"}
 
 DEFAULT_MAX_ABS_WL_M = 12.0
 DEFAULT_MIN_WET_FRACTION = 0.9
 DEFAULT_MIN_TIDAL_STD_M = 0.05
 # The tidal-signal check needs a few hours to see a tide at all.
 MIN_STEPS_FOR_TIDAL_CHECK = 6
-
-
-def wl_filename(rid: str, vertical_datum: str) -> str:
-    try:
-        tag = DATUM_TAGS[vertical_datum]
-    except KeyError:
-        raise ValueError(f"{rid}: unknown vertical datum {vertical_datum!r} "
-                         f"(known: {', '.join(DATUM_TAGS)})") from None
-    return f"{rid}_wl_{tag}.grb2"
 
 
 def mask_ponded(eta3d, valid3d, block=16, quantile=20, max_above_m=0.3, min_block_cells=20,

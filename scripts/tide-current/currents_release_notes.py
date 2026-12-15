@@ -18,6 +18,8 @@ import importlib
 import os
 import sys
 
+from catalog_waterlevel import release_notes_cell
+
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
     sys.path.insert(0, _SOURCES_DIR)
@@ -228,7 +230,11 @@ def main() -> None:
     mod = importlib.import_module(cfg["module"])
     has_domain = any("domain" in r for r in mod.REGIONS.values())
 
+    # Water-level column only while the collector advertises water level.
+    with_wl = getattr(mod, "PUBLISH_WATERLEVEL_TO_CATALOG", False)
     head = ["Region", "Download", "Coverage", "Resolution", "Forecast"]
+    if with_wl:
+        head.insert(2, "Water level")
     if has_domain:
         head.insert(1, "Model")
     lines = [
@@ -248,6 +254,8 @@ def main() -> None:
             _resolution(mod, r),
             _forecast(r),
         ]
+        if with_wl:
+            row.insert(2, release_notes_cell(rid, r, mod.GITHUB_RELEASE_BASE))
         if has_domain:
             row.insert(1, mod.DOMAINS[r["domain"]]["token"])
         lines.append("| " + " | ".join(row) + " |")

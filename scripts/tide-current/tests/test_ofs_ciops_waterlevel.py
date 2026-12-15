@@ -911,10 +911,13 @@ def test_ofs_configs():
 def test_ofs_catalog_does_not_leak_waterlevel_keys(capsys):
     import nos_ofs
     nos_ofs.main()
-    out = capsys.readouterr().out
+    # The collector prints [currents source, water-level source]; the currents
+    # source must not carry any water-level key.
+    currents = json.loads(capsys.readouterr().out)[0]
+    out = json.dumps(currents)
     for key in ("vertical_datum", "min_tidal_std_m", "clip_wl_to_currents"):
         assert key not in out
-    assert json.loads(out)["id"] == "nos_ofs"
+    assert currents["id"] == "nos_ofs"
 
 
 def test_ciops_configs_and_urls(capsys):
@@ -928,7 +931,8 @@ def test_ciops_configs_and_urls(capsys):
         "https://dd.weather.gc.ca/20261215/WXO-DD/model_ciops/salish-sea/500m/06/012/"
         "20261215T06Z_MSC_CIOPS-SalishSea_SeaSfcHeight_Sfc_LatLon0.008x0.005_PT012H.nc")
     eccc_ciops.main()
-    assert "vertical_datum" not in capsys.readouterr().out
+    # [currents source, water-level source]: only the currents source is checked
+    assert "vertical_datum" not in json.dumps(json.loads(capsys.readouterr().out)[0])
 
 
 def test_ciops_ssh_on_cells_without_currents_does_not_leak(tmp_path, datamart):

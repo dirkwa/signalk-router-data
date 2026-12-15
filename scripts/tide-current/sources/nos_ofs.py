@@ -64,6 +64,7 @@ block-pooling an already-regular native grid. Verified live 2026-07-23:
 """
 
 import json
+import os
 import sys
 
 # Gate for the catalog entry (issue #4): the GRIB2 pipeline runs and
@@ -72,6 +73,12 @@ import sys
 # production validation of the release assets (see issue #4); set back to
 # False to unpublish without stopping the pipeline.
 PUBLISH_TO_CATALOG = True
+# Gate for the water-level source (`<id>_waterlevel`). It is emitted only when
+# the currents source is, and only for regions that write a water-level file.
+PUBLISH_WATERLEVEL_TO_CATALOG = True
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from catalog_waterlevel import emit  # noqa: E402
 
 GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest"
 
@@ -386,7 +393,8 @@ def main() -> None:
         "files": files_entries,
     }
 
-    json.dump(source, sys.stdout, indent=2)
+    json.dump(emit(source, {**MODELS, **CURVILINEAR_MODELS}, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG),
+              sys.stdout, indent=2)
     print()
 
 

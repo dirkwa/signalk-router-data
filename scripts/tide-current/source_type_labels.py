@@ -51,7 +51,21 @@ TYPE_STYLES = {
         "label": "Forecast currents (tide + weather)",
         "color": "#22c55e", "alpha": 0.45, "draw_order": 2,
     },
+    # Water-level types are never drawn on the coverage maps: their regions
+    # duplicate the currents polygons of the matching grib2 sources. The
+    # styles are for other consumers (e.g. a legend).
+    "grib2-waterlevel": {
+        "label": "Forecast water level (model datum)",
+        "color": "#0ea5e9", "alpha": 0.45, "draw_order": 2,
+    },
+    "grib2-datum-separation": {
+        "label": "Datum separation grid",
+        "color": "#0ea5e9", "alpha": 0.20, "draw_order": 1,
+    },
 }
+
+# Types the coverage maps skip.
+COVERAGE_EXCLUDED_TYPES = frozenset({"grib2-waterlevel", "grib2-datum-separation"})
 
 DEFAULT_STYLE = {"label": "Other", "color": "#64748b", "alpha": 0.30, "draw_order": 1}
 
@@ -62,3 +76,8 @@ def style_for(source_type: str) -> dict:
 
 def label_for(source_type: str) -> str:
     return style_for(source_type)["label"]
+
+
+def coverage_sources(sources: list) -> list:
+    """The sources a coverage map draws (water-level and separation sources left out)."""
+    return [s for s in sources if s.get("type", "") not in COVERAGE_EXCLUDED_TYPES]

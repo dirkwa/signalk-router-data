@@ -17,6 +17,7 @@ import sys
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
     sys.path.insert(0, _SOURCES_DIR)
+from catalog_waterlevel import release_notes_cell  # noqa: E402
 import nos_ofs  # noqa: E402
 
 
@@ -53,8 +54,8 @@ def main() -> None:
         "from a curvilinear native grid) to a per-region resolution and re-encoded as "
         "compact GRIB2.",
         "",
-        "| Region | Model | Download | Coverage | Resolution | Forecast | NOAA cycles |",
-        "|--------|-------|----------|----------|------------|----------|-------------|",
+        "| Region | Model | Download | Water level | Coverage | Resolution | Forecast | NOAA cycles |",
+        "|--------|-------|----------|-------------|----------|------------|----------|-------------|",
     ]
     for mid, m in {**nos_ofs.MODELS, **nos_ofs.CURVILINEAR_MODELS}.items():
         fname = f"{mid}_currents.grb2"
@@ -62,7 +63,8 @@ def main() -> None:
         region = m["name"].replace(" Operational Forecast System", "")
         forecast_desc = _forecast_curvilinear(m) if mid in nos_ofs.CURVILINEAR_MODELS else _forecast(m)
         lines.append(
-            f"| {region} | {mid.upper()} | [{fname}]({url}) | {_coverage(m['bounds'])} "
+            f"| {region} | {mid.upper()} | [{fname}]({url}) "
+            f"| {release_notes_cell(mid, m, nos_ofs.GITHUB_RELEASE_BASE)} | {_coverage(m['bounds'])} "
             f"| {_resolution(m['target_res_deg'])} | {forecast_desc} | {_cycles(m)} |"
         )
     lines += [
