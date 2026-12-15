@@ -34,8 +34,9 @@ water-level cells are a subset of the currents cells (same offshore cut).
 zeta is above the geoid, so it includes the mean dynamic topography and is
 not MSL (tagged model_native). The model has no wetting/drying (depth >= 10 m
 everywhere), so no depth rule is needed. A few closed-basin cells are stuck
-(range < 1 cm over the run; the source has 1 mm resolution); they are dropped from the source. If zeta cannot
-be read (after two attempts), water level is skipped for the remaining
+(range < 1 cm over the run; the source has 1 mm resolution); they are
+dropped from the source. If zeta cannot be read (after two attempts), or the
+water-level time budget is used, water level is skipped for the remaining
 regions of the run, which then exits 2.
 
 Usage:
@@ -81,10 +82,11 @@ HOURS_PER_REQUEST = 12
 # judged with at least one full tide (~12.4 h) of steps.
 STUCK_RANGE_M = 0.01
 MIN_STEPS_FOR_STUCK_CHECK = 13
-# Wall-clock budget for the water-level steps of a run, from the start of
-# main(). The workflow times out at 90 min and uploads afterwards, so slow
-# zeta reads must not eat the currents. A region whose water-level step would
-# start after the budget skips it, and so do the later regions.
+# Wall-clock budget for the water-level steps of a run, from the very start
+# of main() (so the dataset open counts). The workflow times out at 90 min
+# and uploads afterwards, so slow zeta reads must not eat the currents. A
+# region whose water-level step would start after the budget skips it, a zeta
+# read checks it before every chunk, and the later regions skip too.
 WL_TIME_BUDGET_S = 40 * 60
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -149,16 +151,24 @@ def read_surface(ds, name, slots, rs, cs) -> np.ndarray:
     return np.concatenate(out, axis=0)
 
 
-def read_zeta(ds, slots, rs, cs) -> np.ndarray:
+class WlBudgetExceeded(RuntimeError):
+    """The water-level time budget ran out (see WL_TIME_BUDGET_S)."""
+
+
+def read_zeta(ds, slots, rs, cs, deadline=None) -> np.ndarray:
     """(n_hours, ny, nx) float64 sea surface height with NaN for fill. zeta is
     2-D (no depth axis). Two attempts per chunk, not three: the regions run one
     after another, so retries here delay the currents of every later region.
-    Any chunk failing raises; there is no partial result."""
+    Any chunk failing raises; there is no partial result. With a deadline
+    (time.monotonic()), WlBudgetExceeded is raised before a chunk that would
+    start after it."""
     out = []
     idx = [ti for ti, _ in slots]
     for k in range(0, len(idx), HOURS_PER_REQUEST):
         chunk = idx[k:k + HOURS_PER_REQUEST]
         lo, hi = chunk[0], chunk[-1] + 1
+        if deadline is not None and time.monotonic() > deadline:
+            raise WlBudgetExceeded("time budget used")
         if hi - lo != len(chunk):
             raise RuntimeError("zeta: time indices not contiguous")
         block = retry(lambda: ds["zeta"][lo:hi, rs, cs], label=f"zeta[{lo}:{hi}]", attempts=2)
@@ -261,12 +271,16 @@ def _write_region_waterlevel(rid, r, ds, rs, cs, slots, wet, mat, valid, lats, l
         if deadline is not None and time.monotonic() > deadline:
             print(f"  {rid}: water level skipped: time budget used", file=sys.stderr)
             wl_state["zeta_failed"] = True
+            wl_state["stop_reason"] = "the time budget was used"
             return False
         try:
-            z = read_zeta(ds, slots, rs, cs)
-        except Exception:
+            z = read_zeta(ds, slots, rs, cs, deadline=deadline)
+        except Exception as e:
             if wl_state is not None:
                 wl_state["zeta_failed"] = True
+                wl_state["stop_reason"] = ("the time budget was used"
+                                           if isinstance(e, WlBudgetExceeded)
+                                           else "an earlier zeta read failure")
             raise
         stuck = stuck_cells(z, wet)
         if stuck.any():
@@ -300,6 +314,7 @@ def _write_region_waterlevel(rid, r, ds, rs, cs, slots, wet, mat, valid, lats, l
 
 
 def main():
+    t0 = time.monotonic()
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", default="/tmp/norkyst_gribs")
     parser.add_argument("--regions", default=None,
@@ -330,7 +345,7 @@ def main():
         sys.exit(1)
 
     generated, failed, wl_failed = 0, [], []
-    wl_state = {"zeta_failed": False, "deadline": time.monotonic() + WL_TIME_BUDGET_S}
+    wl_state = {"zeta_failed": False, "stop_reason": "", "deadline": t0 + WL_TIME_BUDGET_S}
     try:
         for rid in selected:
             r = REGIONS[rid]
@@ -338,7 +353,7 @@ def main():
             h = fh if fh is not None else r["forecast_hours"]
             wl_wanted = (not args.no_waterlevel) and r.get("waterlevel", True)
             if wl_wanted and wl_state["zeta_failed"]:
-                print(f"  {rid}: water level skipped after an earlier zeta read failure",
+                print(f"  {rid}: water level skipped: {wl_state['stop_reason']}",
                       file=sys.stderr)
                 wl_wanted = False
                 wl_skipped = True

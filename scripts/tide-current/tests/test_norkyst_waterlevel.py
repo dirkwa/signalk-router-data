@@ -230,7 +230,7 @@ def test_stop_switch(tmp_path, monkeypatch, capsys):
     assert ds.zeta_reads == 2  # one chunk, two attempts; later regions read none
     assert len(list(tmp_path.glob("*_currents.grb2"))) == 3
     err = capsys.readouterr().err
-    assert err.count("water level skipped after an earlier zeta read failure") == 2
+    assert err.count("water level skipped: an earlier zeta read failure") == 2
     assert "Water level failed for 3 region(s)" in err
 
 
@@ -238,8 +238,8 @@ def test_failed_check_does_not_trip_switch(tmp_path, monkeypatch):
     calls = []
     real = gen.read_zeta
 
-    def fn(ds, slots, rs, cs):
-        z = real(ds, slots, rs, cs)
+    def fn(ds, slots, rs, cs, deadline=None):
+        z = real(ds, slots, rs, cs, deadline)
         calls.append(1)
         if len(calls) == 1:
             z[3:6] = np.nan  # 3 of 20 hours lost: enough_wl_steps fails
@@ -372,11 +372,9 @@ def test_stuck_quantised_1mm_range_3mm_over_73_steps():
 
 def test_time_budget_stops_waterlevel(tmp_path, monkeypatch, capsys):
     from types import SimpleNamespace
-    calls = []
 
-    def mono():
-        calls.append(1)
-        return 0.0 if len(calls) <= 2 else 1e9  # main start, region 1 ok, then used up
+    def mono():  # the budget is used up once region 0 has its water-level file
+        return 1e9 if (tmp_path / "r0_wl_native.grb2").exists() else 0.0
 
     monkeypatch.setattr(gen, "time", SimpleNamespace(monotonic=mono))
     ds = FakeDs()
@@ -390,17 +388,42 @@ def test_time_budget_stops_waterlevel(tmp_path, monkeypatch, capsys):
     assert len(list(tmp_path.glob("*_currents.grb2"))) == 3
     assert ds.zeta_reads == 2  # region 0 only (two 12-hour chunks of 20 steps)
     err = capsys.readouterr().err
-    assert "water level skipped: time budget used" in err
+    assert "r1: water level skipped: time budget used" in err
+    assert "r2: water level skipped: the time budget was used" in err
+    assert "read failure" not in err
     assert "Water level failed for 2 region(s): r1, r2" in err
+
+
+def test_time_budget_runs_out_between_chunks(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+    calls = []
+
+    def mono():
+        calls.append(1)
+        return 0.0 if len(calls) <= 3 else 1e9  # t0, region check, chunk 1 ok, chunk 2 over
+
+    monkeypatch.setattr(gen, "time", SimpleNamespace(monotonic=mono))
+    ds = FakeDs()
+    _patch_main(monkeypatch, tmp_path, ds, _regions(3))
+    with pytest.raises(SystemExit) as e:
+        gen.main()
+    assert e.value.code == 2
+    assert not list(tmp_path.glob("*_wl_*"))
+    assert len(list(tmp_path.glob("*_currents.grb2"))) == 3
+    assert ds.zeta_reads == 1  # only chunk 1 of region 0
+    err = capsys.readouterr().err
+    assert "r1: water level skipped: the time budget was used" in err
+    assert "r2: water level skipped: the time budget was used" in err
+    assert "read failure" not in err
 
 
 def test_currents_on_disk_before_zeta_read(tmp_path, monkeypatch):
     seen = []
     real = gen.read_zeta
 
-    def fn(ds, slots, rs, cs):
+    def fn(ds, slots, rs, cs, deadline=None):
         seen.append((tmp_path / "t_currents.grb2").exists())
-        return real(ds, slots, rs, cs)
+        return real(ds, slots, rs, cs, deadline)
 
     monkeypatch.setattr(gen, "read_zeta", fn)
     _run(tmp_path, FakeDs())
