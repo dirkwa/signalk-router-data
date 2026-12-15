@@ -34,7 +34,7 @@ water-level cells are a subset of the currents cells (same offshore cut).
 zeta is above the geoid, so it includes the mean dynamic topography and is
 not MSL (tagged model_native). The model has no wetting/drying (depth >= 10 m
 everywhere), so no depth rule is needed. A few closed-basin cells are stuck
-(range < 2 mm over the run); they are dropped from the source. If zeta cannot
+(range < 1 cm over the run; the source has 1 mm resolution); they are dropped from the source. If zeta cannot
 be read (after two attempts), water level is skipped for the remaining
 regions of the run, which then exits 2.
 
@@ -49,6 +49,7 @@ wheels), eccodes.
 import argparse
 import os
 import sys
+import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
@@ -78,8 +79,13 @@ HOURS_PER_REQUEST = 12
 # A water-level source cell that is finite at every step and moves less than
 # this over the run is stuck (a closed basin in the model), not tidal. Only
 # judged with at least one full tide (~12.4 h) of steps.
-STUCK_RANGE_M = 0.002
+STUCK_RANGE_M = 0.01
 MIN_STEPS_FOR_STUCK_CHECK = 13
+# Wall-clock budget for the water-level steps of a run, from the start of
+# main(). The workflow times out at 90 min and uploads afterwards, so slow
+# zeta reads must not eat the currents. A region whose water-level step would
+# start after the budget skips it, and so do the later regions.
+WL_TIME_BUDGET_S = 40 * 60
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
@@ -239,6 +245,7 @@ def process_region(rid, r, ds, lat, lon, run, slots, out_dir, waterlevel=True, w
     )
     if not waterlevel:
         return out, True
+    u = v = au = av = None  # free memory (~0.6 GB each for norkyst_north at 73 h)
     return out, _write_region_waterlevel(
         rid, r, ds, rs, cs, slots, wet, mat, valid, lats, lons, ni, nj, avu, ah, run, out_dir,
         wl_state)
@@ -250,6 +257,11 @@ def _write_region_waterlevel(rid, r, ds, rs, cs, slots, wet, mat, valid, lats, l
     written, any error only costs the water-level file (returns False).
     wl_state["zeta_failed"] is set when zeta could not be read."""
     try:
+        deadline = (wl_state or {}).get("deadline")
+        if deadline is not None and time.monotonic() > deadline:
+            print(f"  {rid}: water level skipped: time budget used", file=sys.stderr)
+            wl_state["zeta_failed"] = True
+            return False
         try:
             z = read_zeta(ds, slots, rs, cs)
         except Exception:
@@ -318,7 +330,7 @@ def main():
         sys.exit(1)
 
     generated, failed, wl_failed = 0, [], []
-    wl_state = {"zeta_failed": False}
+    wl_state = {"zeta_failed": False, "deadline": time.monotonic() + WL_TIME_BUDGET_S}
     try:
         for rid in selected:
             r = REGIONS[rid]

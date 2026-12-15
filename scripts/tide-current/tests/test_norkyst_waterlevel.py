@@ -302,10 +302,11 @@ def test_stuck_rule():
     wet = np.ones((3, 3), dtype=bool)
     z = np.tile(np.sin(np.arange(NT))[:, None, None], (1, 3, 3))
     z[:, 1, 1] = 0.7
-    z[:, 2, 2] = 0.7 + 0.0019 * (np.arange(NT) % 2)
-    z[:, 0, 2] = 0.7 + 0.0021 * (np.arange(NT) % 2)
+    z[:, 2, 2] = 0.7 + 0.003 * (np.arange(NT) % 2)
+    z[:, 0, 2] = 0.7 + 0.011 * (np.arange(NT) % 2)
+    z[:, 0, 1] = 0.7 + 0.009 * (np.arange(NT) % 2)
     s = gen.stuck_cells(z, wet)
-    assert s[1, 1] and s[2, 2] and not s[0, 2] and s.sum() == 2
+    assert s[1, 1] and s[2, 2] and s[0, 1] and not s[0, 2] and s.sum() == 3
     # fewer than 13 steps: nothing dropped
     assert not gen.stuck_cells(z[:12], wet).any()
     assert gen.stuck_cells(z[:13], wet).any()
@@ -358,3 +359,49 @@ def test_config():
     assert norkyst.REGIONS["norkyst_south"]["min_tidal_std_m"] == 0.02
     assert all("min_tidal_std_m" not in r for k, r in norkyst.REGIONS.items()
                if k != "norkyst_south")
+
+
+def test_stuck_quantised_1mm_range_3mm_over_73_steps():
+    wet = np.ones((2, 2), dtype=bool)
+    t = np.arange(73)
+    z = np.tile(np.sin(t / 5.0)[:, None, None], (1, 2, 2))
+    z[:, 0, 0] = np.round(-0.12 + 0.0022 * np.sin(t / 3.0), 3).astype(np.float32)
+    assert np.ptp(z[:, 0, 0]) > 0.0025
+    assert gen.stuck_cells(z, wet)[0, 0] and not gen.stuck_cells(z, wet)[1, 1]
+
+
+def test_time_budget_stops_waterlevel(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+    calls = []
+
+    def mono():
+        calls.append(1)
+        return 0.0 if len(calls) <= 2 else 1e9  # main start, region 1 ok, then used up
+
+    monkeypatch.setattr(gen, "time", SimpleNamespace(monotonic=mono))
+    ds = FakeDs()
+    _patch_main(monkeypatch, tmp_path, ds, _regions(3))
+    with pytest.raises(SystemExit) as e:
+        gen.main()
+    assert e.value.code == 2
+    assert (tmp_path / "r0_wl_native.grb2").exists()
+    assert not (tmp_path / "r1_wl_native.grb2").exists()
+    assert not (tmp_path / "r2_wl_native.grb2").exists()
+    assert len(list(tmp_path.glob("*_currents.grb2"))) == 3
+    assert ds.zeta_reads == 2  # region 0 only (two 12-hour chunks of 20 steps)
+    err = capsys.readouterr().err
+    assert "water level skipped: time budget used" in err
+    assert "Water level failed for 2 region(s): r1, r2" in err
+
+
+def test_currents_on_disk_before_zeta_read(tmp_path, monkeypatch):
+    seen = []
+    real = gen.read_zeta
+
+    def fn(ds, slots, rs, cs):
+        seen.append((tmp_path / "t_currents.grb2").exists())
+        return real(ds, slots, rs, cs)
+
+    monkeypatch.setattr(gen, "read_zeta", fn)
+    _run(tmp_path, FakeDs())
+    assert seen == [True]
