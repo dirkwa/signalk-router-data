@@ -79,6 +79,7 @@ DOMAINS = {
     "salish-sea": {"path": "salish-sea/500m", "token": "CIOPS-SalishSea", "grid": "LatLon0.008x0.005"},
 }
 
+# vertical_datum "model_native": sossheig is sea_surface_height_above_geoid.
 # pool_step: wet-aware N x N block pooling of the native grid (1 = native).
 # forecast_hours: hourly steps 1..N from the run time (CIOPS goes to 48;
 # step 0 is the initial state, which is already ~7 h old on publication).
@@ -96,6 +97,7 @@ REGIONS = {
         "bounds": {"min_lat": 48.2, "max_lat": 49.22, "min_lon": -123.9, "max_lon": -122.7},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     "ciops_discovery_islands": {
         "domain": "salish-sea",
@@ -106,6 +108,7 @@ REGIONS = {
         "bounds": {"min_lat": 49.9, "max_lat": 50.6, "min_lon": -125.6, "max_lon": -124.6},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     "ciops_bc_central_coast": {
         "domain": "west",
@@ -116,6 +119,7 @@ REGIONS = {
         "bounds": {"min_lat": 51.0, "max_lat": 53.3, "min_lon": -132.5, "max_lon": -127.5},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     "ciops_bc_north_coast": {
         "domain": "west",
@@ -126,6 +130,7 @@ REGIONS = {
         "bounds": {"min_lat": 53.0, "max_lat": 55.0, "min_lon": -134.5, "max_lon": -129.0},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     # --- Atlantic ---
     "ciops_bay_of_fundy": {
@@ -136,6 +141,7 @@ REGIONS = {
         "bounds": {"min_lat": 44.2, "max_lat": 45.9, "min_lon": -67.3, "max_lon": -63.3},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     "ciops_nova_scotia": {
         "domain": "east",
@@ -146,6 +152,7 @@ REGIONS = {
         "bounds": {"min_lat": 43.3, "max_lat": 46.3, "min_lon": -66.4, "max_lon": -59.6},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     "ciops_gulf_st_lawrence": {
         "domain": "east",
@@ -155,6 +162,7 @@ REGIONS = {
         "bounds": {"min_lat": 45.6, "max_lat": 48.6, "min_lon": -66.0, "max_lon": -60.0},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     "ciops_st_lawrence_estuary": {
         "domain": "east",
@@ -164,6 +172,7 @@ REGIONS = {
         "bounds": {"min_lat": 47.0, "max_lat": 50.3, "min_lon": -71.3, "max_lon": -64.0},
         "pool_step": 1,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
     "ciops_newfoundland": {
         "domain": "east",
@@ -174,6 +183,7 @@ REGIONS = {
         "bounds": {"min_lat": 46.5, "max_lat": 52.0, "min_lon": -59.6, "max_lon": -52.5},
         "pool_step": 2,
         "forecast_hours": 48,
+        "vertical_datum": "model_native",
     },
 }
 
@@ -190,6 +200,20 @@ def file_url(domain: str, run_date: str, run_hour: str, component: str, hour: in
     d = DOMAINS[domain]
     return (f"{DATAMART_BASE}/{run_date}/WXO-DD/model_ciops/{d['path']}/{run_hour}/"
             f"{hour:03d}/{file_name(domain, run_date, run_hour, component, hour)}")
+
+
+def wl_file_name(domain: str, run_date: str, run_hour: str, hour: int) -> str:
+    """Datamart file name for the sea surface height (sossheig), published in
+    the same hour directory as the velocity files."""
+    d = DOMAINS[domain]
+    return (f"{run_date}T{run_hour}Z_MSC_{d['token']}_SeaSfcHeight_Sfc"
+            f"_{d['grid']}_PT{hour:03d}H.nc")
+
+
+def wl_file_url(domain: str, run_date: str, run_hour: str, hour: int) -> str:
+    d = DOMAINS[domain]
+    return (f"{DATAMART_BASE}/{run_date}/WXO-DD/model_ciops/{d['path']}/{run_hour}/"
+            f"{hour:03d}/{wl_file_name(domain, run_date, run_hour, hour)}")
 
 
 def _polygon_from_bounds(b: dict) -> dict:
