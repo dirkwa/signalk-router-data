@@ -114,6 +114,12 @@ DATASET_ID = "cmems_mod_nws_phy-cur_anfc_1.5km-2D_PT1H-i"
 WL_DATASET_ID = "cmems_mod_nws_phy-ssh_anfc_1.5km-2D_PT1H-i"
 WL_VARIABLE = "zos"
 
+# zos is defined on more coastal cells than uo/vo (live 2026-12-15: a fixed
+# 68-805 cells per region, 0.3-6.4% of the currents cells, the same at every
+# step), so the water level is clipped to the currents mask; more than 10%
+# outside still refuses the file (cmems_common.DEFAULT_MAX_CLIPPED_FRACTION).
+CLIP_WL_TO_CURRENTS = True
+
 # target_res_lat_deg / target_res_lon_deg: native resolution, non-square
 # (see module docstring) — regions are sized to keep native point counts
 # modest rather than pooling, same choice as CMEMS IBI.
@@ -127,6 +133,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_solent": {
         "name": "Solent & Central Channel",
@@ -137,6 +144,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_dover_strait": {
         "name": "Dover Strait & Eastern Channel",
@@ -147,6 +155,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_irish_sea": {
         "name": "Irish Sea, Bristol Channel & North Channel",
@@ -157,6 +166,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_ireland_south": {
         "name": "South Ireland (Cork, Kerry & Shannon)",
@@ -167,6 +177,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_ireland_north": {
         "name": "West & Northwest Ireland (Galway & Donegal)",
@@ -177,6 +188,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_scotland_clyde": {
         "name": "Firth of Clyde & Southern Hebrides",
@@ -187,6 +199,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_scotland_north": {
         "name": "Northern Hebrides & NW Scotland",
@@ -197,6 +210,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_uk_thames": {
         "name": "Thames Estuary & East Anglia",
@@ -207,6 +221,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_uk_ne_england": {
         "name": "NE England (Humber to Northumberland)",
@@ -217,6 +232,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_uk_scotland_e": {
         "name": "East Scotland & Firth of Forth",
@@ -227,6 +243,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
     "nws_orkney_shetland": {
         "name": "Orkney, Shetland & Pentland Firth",
@@ -237,6 +254,7 @@ REGIONS = {
         "target_res_lon_deg": 0.030303030303030304,
         "forecast_hours": 72,
         "vertical_datum": "model_native",
+        "clip_wl_to_currents": CLIP_WL_TO_CURRENTS,
     },
 }
 

@@ -28,6 +28,8 @@ def _region(gen):
               "bounds": {"min_lat": 43.0, "max_lat": 43.3, "min_lon": -9.0, "max_lon": -8.6}}
     if "min_tidal_std_m" in first:  # the real region's threshold, as configured
         region["min_tidal_std_m"] = first["min_tidal_std_m"]
+    if "clip_wl_to_currents" in first:
+        region["clip_wl_to_currents"] = first["clip_wl_to_currents"]
     return region
 
 
@@ -311,3 +313,9 @@ def test_cleanup_error_keeps_waterlevel_result(monkeypatch, tmp_path, key):
     monkeypatch.setattr(cmems_common.os, "remove", remove)
     path, wl_ok = gen.process_region("t", region, str(tmp_path))
     assert path == str(tmp_path / "t_currents.grb2") and wl_ok
+
+
+def test_only_nws_clips_waterlevel_to_currents():
+    assert all(r["clip_wl_to_currents"] for r in generate_nws_gribs.REGIONS.values())
+    for gen in (generate_med_gribs, generate_bal_gribs):
+        assert not any(r.get("clip_wl_to_currents") for r in gen.REGIONS.values())

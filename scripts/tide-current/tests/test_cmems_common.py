@@ -272,3 +272,49 @@ def test_nan_coordinate_drops_waterlevel(capsys):
     cc.attach_waterlevel(arr, ds, "t", "zos")
     assert arr["wl"] is None
     assert "grid differs" in capsys.readouterr().err
+
+
+def _wl_arrays(n_outside):
+    """Currents and water level on the same grid; water level also valid on
+    the first n_outside currents-land cells (row 0)."""
+    arr = _arrays()
+    for v in arr["valid"]:
+        v[0, :] = False  # row 0 is land for the currents
+    rng = np.random.default_rng(2)
+    arr["wl"] = [np.sin(h / 2.0) + 0.01 * rng.normal(size=(NJ, NI)) for h in arr["hours"]]
+    wl_valid = []
+    for v in arr["valid"]:
+        w = v.copy()
+        w[0, :n_outside] = True
+        wl_valid.append(w)
+    arr["wl_valid"] = wl_valid
+    return arr
+
+
+def test_clip_to_currents_writes_clipped_mask(tmp_path, capsys):
+    import eccodes
+    arr = _wl_arrays(n_outside=1)  # 1 of 16 cells: 6%
+    r = {"vertical_datum": "model_native", "clip_wl_to_currents": True}
+    path = cc.write_waterlevel("t", r, arr, str(tmp_path))
+    assert path is not None
+    assert "clipped to the currents mask (up to 1 cells" in capsys.readouterr().err
+    with open(path, "rb") as f:
+        h = eccodes.codes_grib_new_from_file(f)
+        vals = eccodes.codes_get_values(h).reshape(NJ, NI)
+        miss = eccodes.codes_get(h, "missingValue")
+        eccodes.codes_release(h)
+    assert (vals[0] == miss).all() and (vals[1:] != miss).all()
+
+
+def test_clip_refuses_large_mismatch(tmp_path, capsys):
+    arr = _wl_arrays(n_outside=3)  # 3 of 18 cells: 17%
+    r = {"vertical_datum": "model_native", "clip_wl_to_currents": True}
+    assert cc.write_waterlevel("t", r, arr, str(tmp_path)) is None
+    assert "outside the currents mask (more than 10%)" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_without_clip_outside_cells_fail(tmp_path, capsys):
+    arr = _wl_arrays(n_outside=1)
+    assert cc.write_waterlevel("t", {"vertical_datum": "model_native"}, arr, str(tmp_path)) is None
+    assert "outside the currents mask" in capsys.readouterr().err

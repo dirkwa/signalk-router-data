@@ -41,6 +41,9 @@ from waterlevel import (
 # A water-level dataset may lag the currents at either end of the window. A
 # few missing hours are tolerated, a short forecast is not shipped silently.
 DEFAULT_MIN_WL_STEP_FRACTION = 0.9
+# clip_wl_to_currents: the most water-level cells (share of the valid ones)
+# that may lie outside the currents mask before the file is refused anyway.
+DEFAULT_MAX_CLIPPED_FRACTION = 0.10
 
 
 def subset(label, *, dataset_id, variables, bounds, start, end, nc_path, attempts=3, **extra):
@@ -214,6 +217,35 @@ def attach_waterlevel(arr, wl_ds, rid, wl_var, cfg=None):
     return arr
 
 
+def _clip_to_currents(rid, r, arr, hours):
+    """Drop water-level cells outside the currents mask, for models whose
+    water level is defined on more coastal cells than their currents (NWS:
+    the same 68-805 cells per region at every step, live 2026-12-15). Refuses
+    (False) when more than max_clipped_fraction of the water-level cells would
+    go, since that points to a misaligned grid rather than a coastline."""
+    max_frac = r.get("max_clipped_fraction", DEFAULT_MAX_CLIPPED_FRACTION)
+    cur = dict(zip(arr["hours"], arr["valid"]))
+    clipped, worst = [], 0
+    for h, wv in zip(hours, arr["wl_valid"]):
+        cv = cur.get(h)
+        if cv is None:  # hours without currents are reported by check_waterlevel
+            clipped.append(wv)
+            continue
+        out = int((wv & ~cv).sum())
+        n = int(wv.sum())
+        if n and out / n > max_frac:
+            print(f"  {rid}: water level not written: +{h} h has {out} of {n} cells outside "
+                  f"the currents mask (more than {100 * max_frac:.0f}%)", file=sys.stderr)
+            return False
+        worst = max(worst, out)
+        clipped.append(wv & cv)
+    arr["wl_valid"] = clipped
+    if worst:
+        print(f"  {rid}: water level clipped to the currents mask "
+              f"(up to {worst} cells per step)", file=sys.stderr)
+    return True
+
+
 def write_waterlevel(rid, r, arr, out_dir):
     """Check the water-level fields and write `<rid>_wl_<datum>.grb2` if they
     pass. Returns the path, or None (nothing written) when the check fails or
@@ -223,6 +255,9 @@ def write_waterlevel(rid, r, arr, out_dir):
         print(f"  {rid}: water level skipped: no usable water-level variable", file=sys.stderr)
         return None
     hours = arr["hours"] if arr.get("wl_hours") is None else arr["wl_hours"]
+    if r.get("clip_wl_to_currents"):
+        if not _clip_to_currents(rid, r, arr, hours):
+            return None
     problems = check_waterlevel(arr["wl"], arr["wl_valid"], hours,
                                 currents_valid=arr["valid"], currents_hours=arr["hours"],
                                 cfg=r)
