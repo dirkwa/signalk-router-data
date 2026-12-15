@@ -155,6 +155,18 @@ class WlBudgetExceeded(RuntimeError):
     """The water-level time budget ran out (see WL_TIME_BUDGET_S)."""
 
 
+def _read_zeta_chunk(ds, lo, hi, rs, cs, deadline):
+    """One attempt at one zeta chunk. The deadline is checked before every
+    attempt, not only before every chunk: a stalled DAP transfer can take
+    ~30 min before it fails, so a retry started after the budget could push the
+    job past its 90-min limit. The chunk check in read_zeta passed before the
+    first attempt, so WlBudgetExceeded can only come from the last attempt and
+    leaves retry() without another wait."""
+    if deadline is not None and time.monotonic() > deadline:
+        raise WlBudgetExceeded("time budget used")
+    return ds["zeta"][lo:hi, rs, cs]
+
+
 def read_zeta(ds, slots, rs, cs, deadline=None) -> np.ndarray:
     """(n_hours, ny, nx) float64 sea surface height with NaN for fill. zeta is
     2-D (no depth axis). Two attempts per chunk, not three: the regions run one
@@ -171,7 +183,8 @@ def read_zeta(ds, slots, rs, cs, deadline=None) -> np.ndarray:
             raise WlBudgetExceeded("time budget used")
         if hi - lo != len(chunk):
             raise RuntimeError("zeta: time indices not contiguous")
-        block = retry(lambda: ds["zeta"][lo:hi, rs, cs], label=f"zeta[{lo}:{hi}]", attempts=2)
+        block = retry(lambda: _read_zeta_chunk(ds, lo, hi, rs, cs, deadline),
+                      label=f"zeta[{lo}:{hi}]", attempts=2)
         out.append(np.ma.filled(block.astype(np.float64), np.nan))
     return np.concatenate(out, axis=0)
 

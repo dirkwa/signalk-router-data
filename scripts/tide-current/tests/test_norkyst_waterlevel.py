@@ -400,7 +400,8 @@ def test_time_budget_runs_out_between_chunks(tmp_path, monkeypatch, capsys):
 
     def mono():
         calls.append(1)
-        return 0.0 if len(calls) <= 3 else 1e9  # t0, region check, chunk 1 ok, chunk 2 over
+        # t0, region check, chunk 1 check, chunk 1 attempt check: ok; chunk 2 over
+        return 0.0 if len(calls) <= 4 else 1e9
 
     monkeypatch.setattr(gen, "time", SimpleNamespace(monotonic=mono))
     ds = FakeDs()
@@ -415,6 +416,28 @@ def test_time_budget_runs_out_between_chunks(tmp_path, monkeypatch, capsys):
     assert "r1: water level skipped: the time budget was used" in err
     assert "r2: water level skipped: the time budget was used" in err
     assert "read failure" not in err
+
+
+def test_time_budget_checked_before_retry(monkeypatch):
+    """A first attempt that stalls until after the deadline and then fails is
+    not retried: the second attempt raises WlBudgetExceeded without reading."""
+    from types import SimpleNamespace
+    clock = [0.0]
+    monkeypatch.setattr(gen, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    ds = FakeDs()
+    ds.zeta_error = True
+    real = ds.v["zeta"].__getitem__
+
+    class Stall(Var):
+        def __getitem__(self, idx):
+            clock[0] = 1e9  # the attempt hangs past the deadline, then fails
+            return real(idx)
+
+    ds.v["zeta"] = Stall(ds.v["zeta"].data, ds, "zeta")
+    lat, lon, slots = _args(ds)
+    with pytest.raises(gen.WlBudgetExceeded):
+        gen.read_zeta(ds, slots, slice(None), slice(None), deadline=100.0)
+    assert ds.zeta_reads == 1
 
 
 def test_currents_on_disk_before_zeta_read(tmp_path, monkeypatch):
