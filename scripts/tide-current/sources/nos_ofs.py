@@ -72,6 +72,18 @@ PUBLISH_TO_CATALOG = True
 
 GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/download/ofs-currents-latest"
 
+# Great Lakes models (LEOFS, LMHOFS, LOOFS, LSOFS) have no tide: the water-level
+# signal is seiche and wind set-up, a few cm to tens of cm. The default
+# min_tidal_std_m (0.05 m) would reject them, so they use this lower floor,
+# which still fails a frozen field.
+GREAT_LAKES_MIN_TIDAL_STD_M = 0.001
+
+# vertical_datum "model_native": zeta is tagged as the raw model field. Its
+# long_name ("free-surface referenced to mean sea level") is identical in ROMS
+# and FVCOM files, including the Great Lakes, so it is not trusted as an MSL
+# reference. clip_wl_to_currents (curvilinear models): the zeta and u/v point
+# hulls can differ by a cell, so water level is clipped to the currents mask.
+#
 # target_res_deg: the per-model output grid resolution that
 # generate_ofs_gribs.py block-pools the native model grid down to. Chosen
 # per model rather than a single global floor: fine (~1-2 km) inside the
@@ -94,6 +106,7 @@ MODELS = {
         "first_forecast_hour": 1,
         "bounds": {"min_lat": 37.4, "max_lat": 38.3, "min_lon": -123.1, "max_lon": -121.6},
         "target_res_deg": 0.01,
+        "vertical_datum": "model_native",
     },
     "cbofs": {
         "name": "Chesapeake Bay Operational Forecast System",
@@ -105,6 +118,7 @@ MODELS = {
         "first_forecast_hour": 1,
         "bounds": {"min_lat": 36.1, "max_lat": 39.7, "min_lon": -77.4, "max_lon": -74.7},
         "target_res_deg": 0.02,
+        "vertical_datum": "model_native",
     },
     "ngofs2": {
         "name": "Northern Gulf Of Mexico Operational Forecast System",
@@ -115,6 +129,7 @@ MODELS = {
         "first_forecast_hour": 3,
         "bounds": {"min_lat": 21.7, "max_lat": 30.9, "min_lon": -97.9, "max_lon": -85.7},
         "target_res_deg": 0.05,
+        "vertical_datum": "model_native",
     },
     "sscofs": {
         "name": "Salish Sea and Columbia River Operational Forecast System",
@@ -131,6 +146,7 @@ MODELS = {
         "first_forecast_hour": 1,
         "bounds": {"min_lat": 44.3, "max_lat": 52.2, "min_lon": -129.6, "max_lon": -121.9},
         "target_res_deg": 0.02,
+        "vertical_datum": "model_native",
     },
     "wcofs": {
         "name": "West Coast Operational Forecast System",
@@ -142,6 +158,7 @@ MODELS = {
         "first_forecast_hour": 3,
         "bounds": {"min_lat": 18.4, "max_lat": 55.8, "min_lon": -145.4, "max_lon": -112.0},
         "target_res_deg": 0.16,
+        "vertical_datum": "model_native",
     },
     # Follow-on batch (issue #4): these 8 models were verified in the
     # 2026-07-15 issue comment to publish the same regulargrid product as
@@ -159,6 +176,7 @@ MODELS = {
         "first_forecast_hour": 3,
         "bounds": {"min_lat": 38.5, "max_lat": 45.9, "min_lon": -71.9, "max_lon": -61.2},
         "target_res_deg": 0.05,
+        "vertical_datum": "model_native",
     },
     "dbofs": {
         "name": "Delaware Bay Operational Forecast System",
@@ -170,6 +188,7 @@ MODELS = {
         "first_forecast_hour": 1,
         "bounds": {"min_lat": 37.7, "max_lat": 40.3, "min_lon": -75.9, "max_lon": -73.2},
         "target_res_deg": 0.02,
+        "vertical_datum": "model_native",
     },
     "tbofs": {
         "name": "Tampa Bay Operational Forecast System",
@@ -181,6 +200,7 @@ MODELS = {
         "first_forecast_hour": 1,
         "bounds": {"min_lat": 27.0, "max_lat": 28.1, "min_lon": -83.2, "max_lon": -82.3},
         "target_res_deg": 0.02,
+        "vertical_datum": "model_native",
     },
     "ciofs": {
         "name": "Cook Inlet Operational Forecast System",
@@ -192,6 +212,7 @@ MODELS = {
         "first_forecast_hour": 1,
         "bounds": {"min_lat": 56.6, "max_lat": 61.6, "min_lon": -156.3, "max_lon": -148.9},
         "target_res_deg": 0.05,
+        "vertical_datum": "model_native",
     },
     "leofs": {
         "name": "Lake Erie Operational Forecast System",
@@ -205,6 +226,8 @@ MODELS = {
         "first_forecast_hour": 0,
         "bounds": {"min_lat": 41.3, "max_lat": 43.0, "min_lon": -83.5, "max_lon": -78.8},
         "target_res_deg": 0.05,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": GREAT_LAKES_MIN_TIDAL_STD_M,
     },
     "lmhofs": {
         "name": "Lake Michigan-Huron Operational Forecast System",
@@ -215,6 +238,8 @@ MODELS = {
         "first_forecast_hour": 0,
         "bounds": {"min_lat": 41.6, "max_lat": 46.4, "min_lon": -88.1, "max_lon": -79.7},
         "target_res_deg": 0.05,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": GREAT_LAKES_MIN_TIDAL_STD_M,
     },
     "loofs": {
         "name": "Lake Ontario Operational Forecast System",
@@ -225,6 +250,8 @@ MODELS = {
         "first_forecast_hour": 0,
         "bounds": {"min_lat": 43.1, "max_lat": 44.3, "min_lon": -79.9, "max_lon": -76.0},
         "target_res_deg": 0.05,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": GREAT_LAKES_MIN_TIDAL_STD_M,
     },
     "lsofs": {
         "name": "Lake Superior Operational Forecast System",
@@ -235,6 +262,8 @@ MODELS = {
         "first_forecast_hour": 0,
         "bounds": {"min_lat": 46.3, "max_lat": 49.1, "min_lon": -92.2, "max_lon": -84.3},
         "target_res_deg": 0.05,
+        "vertical_datum": "model_native",
+        "min_tidal_std_m": GREAT_LAKES_MIN_TIDAL_STD_M,
     },
 }
 
@@ -252,6 +281,8 @@ CURVILINEAR_MODELS = {
         "sigma_surface_index": 0,
         "bounds": {"min_lat": 40.4, "max_lat": 41.0, "min_lon": -74.4, "max_lon": -73.7},
         "target_res_deg": 0.005,
+        "vertical_datum": "model_native",
+        "clip_wl_to_currents": True,
         # Approximate — the fields.{nowcast,forecast}.nc files carry their
         # own per-timestep times rather than a fixed hour count; these are
         # for the release-notes table only (verified live 2026-07-23).
@@ -265,6 +296,8 @@ CURVILINEAR_MODELS = {
         "sigma_surface_index": 0,
         "bounds": {"min_lat": 29.5, "max_lat": 30.5, "min_lon": -81.8, "max_lon": -81.3},
         "target_res_deg": 0.005,
+        "vertical_datum": "model_native",
+        "clip_wl_to_currents": True,
         "nowcast_hours": 6,
         "forecast_hours": 49,
     },
