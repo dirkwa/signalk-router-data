@@ -35,7 +35,7 @@ from grib2_writer import (
     CATEGORY_SURFACE_PROPERTIES, PARAM_SEA_LEVEL_DEVIATION, encode_scalar_grib2,
 )
 from waterlevel import (
-    MIN_STEPS_FOR_TIDAL_CHECK, WL_BITS_PER_VALUE, check_waterlevel, wl_filename,
+    DEFAULT_MIN_WET_FRACTION, MIN_STEPS_FOR_TIDAL_CHECK, WL_BITS_PER_VALUE, check_waterlevel, wl_filename,
 )
 
 # A water-level source may lack a few hours of the currents. A few missing
@@ -121,6 +121,18 @@ def enough_wl_steps(rid, r, n_wl, n_currents):
               f"(minimum {100 * min_fraction:.0f}%)", file=sys.stderr)
         return False
     return True
+
+
+def wl_hour_usable(r, wl_valid, cur_valid):
+    """False when one hour's water level covers less than r["min_wet_fraction"]
+    (default as in check_waterlevel) of that hour's currents cells, e.g. a
+    readable but all-NaN field. Such an hour is dropped like a missing one, so
+    enough_wl_steps decides whether the file is still worth writing, instead of
+    one bad hour failing the whole check."""
+    n_cur = int(cur_valid.sum())
+    if n_cur == 0:
+        return True
+    return int(wl_valid.sum()) / n_cur >= r.get("min_wet_fraction", DEFAULT_MIN_WET_FRACTION)
 
 
 def try_write_waterlevel(rid, r, arr, out_dir):

@@ -59,7 +59,7 @@ from grib2_writer import (
     UNIFORMITY_TOLERANCE_FRACTION, check_uniform, encode_grib2, pool_mean as _pool_mean,
     pool_weighted as _pool_weighted,
 )
-from waterlevel_writer import enough_wl_steps, try_write_waterlevel
+from waterlevel_writer import enough_wl_steps, try_write_waterlevel, wl_hour_usable
 
 # sources/nos_ofs.py is the single source of truth for the NOS OFS model
 # metadata (MODELS) and the shared polygon/bbox helpers — it is stdlib-only
@@ -230,6 +230,7 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
     # without zeta are simply absent; the currents hour is never skipped.
     wl, wl_valid, wl_hours = [], [], []
     wl_noted = False
+    wl_thin = 0  # hours whose zeta covers too little of the currents cells
 
     for h in hours:
         url = _dods_url(mid, upper, ch, d, h)
@@ -327,16 +328,27 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
                     z = z[::-1, :]
                 if flip_i:
                     z = z[:, ::-1]
-                z_p, count_z = _pool_weighted(z, mask & np.isfinite(z), pool_step)
+                # Only where there are currents this hour. The static mask counts
+                # intertidal cells wet, and ROMS wet/dry sets u/v to NaN on dry
+                # cells but keeps zeta finite (about the bed level): live CIOFS
+                # f003 had 1733 such native cells, zeta up to +14 m. (So the
+                # "zeta finite exactly where u is" fact does not hold for every
+                # model.) Pooling them would bias the pooled cells that also
+                # have currents.
+                z_p, count_z = _pool_weighted(
+                    z, valid_u & valid_v & np.isfinite(z), pool_step)
             except Exception as e:
                 if not wl_noted:
                     print(f"    zeta unusable at +{h:03d}h ({type(e).__name__}: {e}); "
                           f"water level drops the hours without it", file=sys.stderr)
                     wl_noted = True
             else:
-                wl.append(z_p.astype(np.float32))
-                wl_valid.append(count_z > 0)
-                wl_hours.append(h)
+                if wl_hour_usable(m, count_z > 0, (count_u > 0) & (count_v > 0)):
+                    wl.append(z_p.astype(np.float32))
+                    wl_valid.append(count_z > 0)
+                    wl_hours.append(h)
+                else:
+                    wl_thin += 1
 
     if not au:
         return None, True
@@ -347,6 +359,9 @@ def process_model(mid, m, d, ch, out_dir, max_hour_override=None, source="thredd
     encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, au, av, avu, avv, ah, bd, bt, out)
     if not waterlevel:
         return out, True
+    if wl_thin:
+        print(f"  {mid}: water level dropped {wl_thin} hour(s) whose zeta covers too few "
+              f"currents cells", file=sys.stderr)
     if not enough_wl_steps(mid, m, len(wl), len(ah)):
         return out, False
     arr = dict(lat0=lat0, lon0=lon0, inc_lat=inc_lat, inc_lon=inc_lon, ni=ni, nj=nj,
@@ -407,6 +422,7 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
     # zeta is regridded with the same griddata + land_bridge path as u/v, at
     # the steps whose currents were written.
     wl, wl_valid, wl_hours = [], [], []
+    wl_thin = 0
 
     for kind in ("nowcast", "forecast"):
         url = _dods_url_curvilinear(mid, upper, ch, d, kind)
@@ -491,19 +507,27 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
 
             if zeta_all is not None:
                 z = zeta_all[i]
-                wl_points = wet & np.isfinite(z)
+                # Only where there are currents this hour (wet/dry models keep
+                # zeta finite on dry cells, see process_model); the clip to the
+                # currents mask stays as a safety net for the hull difference.
+                wl_points = valid & np.isfinite(z)
+                z_reg = None
                 if wl_points.sum() < 3:
                     print(f"    {kind} {step:+d}h: fewer than 3 valid zeta points", file=sys.stderr)
-                    continue
-                try:
-                    z_reg = griddata(np.column_stack([lon2d[wl_points], lat2d[wl_points]]),
-                                     z[wl_points], (lon_g, lat_g), method="linear")
-                except Exception as e:
-                    print(f"    {kind} {step:+d}h: zeta regrid failed — {e}", file=sys.stderr)
-                    continue
-                wl.append(z_reg)
-                wl_valid.append(np.isfinite(z_reg) & ~land_bridge)
-                wl_hours.append(step)
+                else:
+                    try:
+                        z_reg = griddata(np.column_stack([lon2d[wl_points], lat2d[wl_points]]),
+                                         z[wl_points], (lon_g, lat_g), method="linear")
+                    except Exception as e:
+                        print(f"    {kind} {step:+d}h: zeta regrid failed — {e}", file=sys.stderr)
+                if z_reg is not None:
+                    z_ok = np.isfinite(z_reg) & ~land_bridge
+                    if wl_hour_usable(m, z_ok, avu[-1] & avv[-1]):
+                        wl.append(z_reg.astype(np.float32))
+                        wl_valid.append(z_ok)
+                        wl_hours.append(step)
+                    else:
+                        wl_thin += 1
 
     if not au:
         return None, True
@@ -511,6 +535,9 @@ def process_curvilinear_model(mid, m, d, ch, out_dir, source="thredds", waterlev
     encode_grib2(lat0, lon0, inc_lat, inc_lon, ni, nj, au, av, avu, avv, ah, bd, bt, out)
     if not waterlevel:
         return out, True
+    if wl_thin:
+        print(f"  {mid}: water level dropped {wl_thin} step(s) whose zeta covers too few "
+              f"currents cells", file=sys.stderr)
     if not enough_wl_steps(mid, m, len(wl), len(ah)):
         return out, False
     arr = dict(lat0=lat0, lon0=lon0, inc_lat=inc_lat, inc_lon=inc_lon, ni=ni, nj=nj,

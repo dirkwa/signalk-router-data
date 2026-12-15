@@ -96,7 +96,7 @@ def _hour_of(url):
     return int(url.split(".regulargrid.f")[1][:3])
 
 
-def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=()):
+def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=(), dry_zeta=None):
     lat1 = 37.0 + SPACING * np.arange(NY)
     lon1 = -122.0 + SPACING * np.arange(NX)
     lat, lon = np.meshgrid(lat1, lon1, indexing="ij")
@@ -112,6 +112,13 @@ def _regular_ds(h, *, zeta="tide", desc_lat=False, amp=0.5, nan_zeta_hours=()):
     if zeta == "frozen":
         z = np.zeros((NY, NX))
     z[~mask] = np.nan
+    if dry_zeta is not None:
+        # ROMS wet/dry: cells the static mask calls wet but that are dry this
+        # hour have no u/v while zeta stays finite. rows/cols 8-9 is a whole
+        # 2x2 block (pool step 2), (2, 2) a single cell inside a wet block.
+        for jj, ii in ((8, 8), (8, 9), (9, 8), (9, 9), (2, 2)):
+            u[jj, ii] = v[jj, ii] = np.nan
+            z[jj, ii] = dry_zeta
     if h in nan_zeta_hours:
         z[:] = np.nan
     data = {
@@ -215,12 +222,33 @@ def test_regular_no_zeta_variable_at_all(tmp_path, fake_regular, capsys):
     assert (tmp_path / "t_currents.grb2").read_bytes() == (ref / "t_currents.grb2").read_bytes()
 
 
-def test_regular_nan_zeta_hour_fails_the_check_not_the_currents(tmp_path, fake_regular):
+def test_regular_nan_zeta_hour_is_dropped_like_a_missing_hour(tmp_path, fake_regular, capsys):
     fake_regular["kw"] = {"nan_zeta_hours": (3,)}
     path, wl_ok = _run_regular(tmp_path)
-    assert not wl_ok and path
+    assert wl_ok and path
+    cur, _ = _check_pair(tmp_path, "t", [1, 2, 4, 5, 6, 7, 8, 9, 10])
+    assert sorted({m["step"] for m in cur}) == list(range(1, 11))
+    assert "dropped 1 hour(s)" in capsys.readouterr().err
+
+
+def test_regular_too_many_nan_hours_fail_the_fraction_not_the_currents(tmp_path, fake_regular, capsys):
+    fake_regular["kw"] = {"nan_zeta_hours": (3, 4)}
+    path, wl_ok = _run_regular(tmp_path)
+    assert path and not wl_ok
     assert not (tmp_path / "t_wl_native.grb2").exists()
+    assert "only 8 of 10" in capsys.readouterr().err
     assert len({m["step"] for m in _decode(tmp_path / "t_currents.grb2")}) == 10
+
+
+def test_regular_zeta_on_cells_without_currents_does_not_leak(tmp_path, fake_regular):
+    fake_regular["kw"] = {"dry_zeta": 9.0}
+    path, wl_ok = _run_regular(tmp_path)
+    assert wl_ok
+    cur, wl = _check_pair(tmp_path, "t", list(range(1, 11)))
+    for m, c in zip(wl, [c for c in cur if c["par"] == 2]):
+        assert np.abs(m["vals"][m["ok"]]).max() < 1.0  # 9 m never enters a pooled mean
+        assert not m["ok"][4, 4] and not c["ok"][4, 4]  # the fully dry block: no WL, no currents
+        assert m["ok"][1, 1]  # the block around the single dry cell keeps its (wet-only) mean
 
 
 def test_regular_missing_currents_hour_is_not_a_waterlevel_hour(tmp_path, fake_regular):
@@ -228,6 +256,23 @@ def test_regular_missing_currents_hour_is_not_a_waterlevel_hour(tmp_path, fake_r
     path, wl_ok = _run_regular(tmp_path)
     assert wl_ok
     _check_pair(tmp_path, "t", [1, 2, 3, 4, 5, 7, 8, 9, 10])
+
+
+def test_regular_waterlevel_is_stored_as_float32(tmp_path, fake_regular, monkeypatch):
+    seen = _spy_write(monkeypatch)
+    _run_regular(tmp_path)
+    assert seen and all(f.dtype == np.float32 for f in seen[0]["wl"])
+
+
+def _spy_write(monkeypatch):
+    seen = []
+
+    def spy(rid, r, arr, out_dir):
+        seen.append(arr)
+        return "unused"
+
+    monkeypatch.setattr(waterlevel_writer, "write_waterlevel", spy)
+    return seen
 
 
 def test_great_lakes_floor_passes_a_seiche_and_default_does_not(tmp_path, fake_regular):
@@ -280,6 +325,8 @@ def _curv_ds(kind, *, with_zeta=True, drop_u_corners=False, zeta_extra=False):
             u[:, :, jj, ii] = np.nan
     z = 0.5 * np.sin(hours[:, None, None] / 2.0 + 0.3) * (1 + 0.01 * i)[None]
     z[:, ~wet] = np.nan
+    if drop_u_corners:
+        z[:, [0, 0, 19, 19], [0, 19, 0, 19]] = 9.0  # finite zeta where there are no currents
     data = {
         "lon": (("ny", "nx"), lon), "lat": (("ny", "nx"), lat),
         "mask": (("ny", "nx"), wet.astype(np.int8)),
@@ -327,20 +374,21 @@ def test_curvilinear_writes_both_files_and_never_over_land_bridge(tmp_path, fake
         assert m["ok"][10, :4].any() and m["ok"][10, -6:].any()
 
 
-def test_curvilinear_clip_path_drops_hull_difference(tmp_path, fake_curv, capsys):
+def test_curvilinear_zeta_on_cells_without_currents_does_not_leak(tmp_path, fake_curv, capsys):
     fake_curv["kw"] = {"drop_u_corners": True}
     path, wl_ok = _run_curv(tmp_path)
     assert wl_ok
-    assert "clipped to the currents mask" in capsys.readouterr().err
-    _check_pair(tmp_path, "t", list(range(-5, 9)))
-    # without the clip flag the hull difference fails the mask check
-    other = tmp_path / "noclip"
-    other.mkdir()
-    m = dict(CURV_MODEL)
-    m["clip_wl_to_currents"] = False
-    _, wl_ok = _run_curv(other, m)
-    assert not wl_ok and not (other / "t_wl_native.grb2").exists()
-    assert (other / "t_currents.grb2").read_bytes() == (tmp_path / "t_currents.grb2").read_bytes()
+    # zeta is regridded from cells with currents only, so the hull is the
+    # currents' hull: nothing to clip, and the 9 m corners never show up.
+    assert "clipped" not in capsys.readouterr().err
+    _, wl = _check_pair(tmp_path, "t", list(range(-5, 9)))
+    assert all(np.abs(m["vals"][m["ok"]]).max() < 1.0 for m in wl)
+
+
+def test_curvilinear_waterlevel_is_stored_as_float32(tmp_path, fake_curv, monkeypatch):
+    seen = _spy_write(monkeypatch)
+    _run_curv(tmp_path)
+    assert seen and all(f.dtype == np.float32 for f in seen[0]["wl"])
 
 
 def test_curvilinear_no_zeta_keeps_currents(tmp_path, fake_curv, capsys):
@@ -483,6 +531,12 @@ class FakeDatamart:
             if self.kw.get("outlier") and h == 3:
                 z[10, 10] = 50.0
             lat = lon = None
+            if self.kw.get("dry_ssh"):
+                z[~wet] = 9.0  # finite sea surface height where there are no currents
+            if h in self.kw.get("nan_hours", ()):
+                z[:] = np.nan
+            if self.kw.get("shifted_lat"):
+                lat = 44.0 + 0.02 * (1 + np.arange(CLAT))
             if self.kw.get("wrong_grid"):
                 z = np.pad(z, ((0, 0), (0, 1)), constant_values=np.nan)
             if self.kw.get("unmasked_fill"):
@@ -576,7 +630,7 @@ def test_ciops_grid_length_mismatch_drops_waterlevel_not_currents(tmp_path, data
     datamart.install(wrong_grid=True)
     path, wl_ok = _run_ciops(tmp_path)["t"]
     assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
-    assert "differs from the domain grid" in capsys.readouterr().err
+    assert "differs from the velocity grid" in capsys.readouterr().err
     assert (tmp_path / "t_currents.grb2").read_bytes() == (ref / "t_currents.grb2").read_bytes()
 
 
@@ -707,3 +761,38 @@ def test_ciops_configs_and_urls(capsys):
         "20261215T06Z_MSC_CIOPS-SalishSea_SeaSfcHeight_Sfc_LatLon0.008x0.005_PT012H.nc")
     eccc_ciops.main()
     assert "vertical_datum" not in capsys.readouterr().out
+
+
+def test_ciops_ssh_on_cells_without_currents_does_not_leak(tmp_path, datamart):
+    datamart.install(dry_ssh=True)
+    path, wl_ok = _run_ciops(tmp_path)["t"]
+    assert wl_ok
+    _, wl = _check_pair(tmp_path, "t", list(range(1, 11)))
+    assert all(np.abs(m["vals"][m["ok"]]).max() < 1.0 for m in wl)
+
+
+def test_ciops_nan_ssh_hour_is_dropped_but_too_many_fail(tmp_path, datamart, capsys):
+    datamart.install(nan_hours=(3,))
+    path, wl_ok = _run_ciops(tmp_path)["t"]
+    assert wl_ok
+    _check_pair(tmp_path, "t", [1, 2, 4, 5, 6, 7, 8, 9, 10])
+    assert "dropped 1 hour(s)" in capsys.readouterr().err
+    other = tmp_path / "many"
+    other.mkdir()
+    datamart.install(nan_hours=(3, 4))
+    path, wl_ok = _run_ciops(other)["t"]
+    assert path and not wl_ok and not (other / "t_wl_native.grb2").exists()
+    assert (other / "t_currents.grb2").read_bytes() == (tmp_path / "t_currents.grb2").read_bytes()
+
+
+def test_ciops_shifted_ssh_axis_drops_waterlevel_not_currents(tmp_path, datamart, capsys):
+    datamart.install(shifted_lat=True)
+    path, wl_ok = _run_ciops(tmp_path)["t"]
+    assert path and not wl_ok and not (tmp_path / "t_wl_native.grb2").exists()
+    assert "differs from the velocity grid" in capsys.readouterr().err
+
+
+def test_ciops_waterlevel_is_stored_as_float32(tmp_path, datamart, monkeypatch):
+    seen = _spy_write(monkeypatch)
+    _run_ciops(tmp_path)
+    assert seen and all(f.dtype == np.float32 for f in seen[0]["wl"])

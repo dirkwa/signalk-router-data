@@ -48,6 +48,7 @@ generator — this script runs in its own workflow).
 import argparse
 import os
 import sys
+import threading
 import traceback
 import urllib.error
 import urllib.request
@@ -58,7 +59,7 @@ import netCDF4
 import numpy as np
 
 from grib2_writer import UNIFORMITY_TOLERANCE_FRACTION, encode_grib2, pool_weighted, retry
-from waterlevel_writer import enough_wl_steps, try_write_waterlevel
+from waterlevel_writer import enough_wl_steps, try_write_waterlevel, wl_hour_usable
 
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
@@ -75,7 +76,8 @@ DOWNLOAD_WORKERS = 8
 # unmasked fill value slipping through (CIOPS uses 1e20).
 MAX_ABS_VELOCITY = 20.0
 # Sea surface heights beyond this (m) are treated as missing: only catches an
-# unmasked fill value (1e20). Real outliers below it are left to
+# unmasked fill value (1e20). netCDF4's auto-mask already masks values outside
+# the file's valid_min/max (+-30 m); outliers between 12 m and that are left to
 # check_waterlevel's 12 m rule, which fails the file instead of hiding them.
 FILL_GUARD_WL_M = 100.0
 # How many past days of runs to probe when looking for a complete run.
@@ -180,6 +182,10 @@ def _read_ssh(data: bytes, label: str) -> tuple:
     return lat, lon, arr
 
 
+def _nan_axis(a):
+    return np.ma.filled(np.ma.masked_invalid(np.ma.asarray(a, dtype=np.float64)), np.nan)
+
+
 def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
                    hours: list, out_dir: str, waterlevel: bool = True) -> dict:
     """Download every hour of one domain and encode all of its regions.
@@ -188,9 +194,11 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
     label = f"{domain} {run_date}T{run_hour}Z"
     grid = {}       # domain-wide axis description, fixed by the first file
     slabs = {rid: {"u": [], "v": [], "valid": [], "hours": [],
-                   "wl": [], "wl_valid": [], "wl_hours": []} for rid in rids}
+                   "wl": [], "wl_valid": [], "wl_hours": [], "wl_thin": 0} for rid in rids}
     meta = {}       # per-region (lat0, lon0, inc_lat, inc_lon, ni, nj)
-    wl_state = {"ok": waterlevel}   # False once water level is dropped for the domain
+    # Set once water level is given up for the whole domain: no further SSH
+    # files are fetched (fetch_hour runs in the download threads).
+    wl_off = threading.Event()
 
     def fetch_hour(h):
         ux = retry(_fetch, label=f"{label} X+{h:03d}",
@@ -198,7 +206,7 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
         vy = retry(_fetch, label=f"{label} Y+{h:03d}",
                    url=eccc_ciops.file_url(domain, run_date, run_hour, "Y", h))
         sb = None
-        if waterlevel:
+        if waterlevel and not wl_off.is_set():
             # Water level never costs the currents hour: fewer attempts than
             # the velocities (a missing file is not worth a long wait x hours).
             try:
@@ -249,19 +257,25 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
                 s["valid"].append(rvalid)
                 s["hours"].append(h)
 
-            if sb is None or not wl_state["ok"]:
+            if sb is None or wl_off.is_set():
                 continue
             # Water level from here on: any problem drops this hour (read
             # error) or the whole domain (grid mismatch), never the currents.
             try:
                 lat_z, lon_z, z = _read_ssh(sb, label)
+                # Same axes as this hour's velocity file (masked -> NaN), within
+                # a hundredth of a cell: lengths alone would not catch a shift.
                 if len(lat_z) != grid["nlat"] or len(lon_z) != grid["nlon"] \
-                        or z.shape != (grid["nlat"], grid["nlon"]):
-                    print(f"  {label}: sea surface height grid {z.shape} / {len(lat_z)}x"
-                          f"{len(lon_z)} differs from the domain grid "
+                        or z.shape != (grid["nlat"], grid["nlon"]) \
+                        or not (np.allclose(_nan_axis(lat_z), _nan_axis(lat), rtol=0,
+                                            atol=0.01 * grid["inc_lat"], equal_nan=True)
+                                and np.allclose(_nan_axis(lon_z), _nan_axis(lon), rtol=0,
+                                                atol=0.01 * grid["inc_lon"], equal_nan=True)):
+                    print(f"  {label}: sea surface height grid ({z.shape}, {len(lat_z)}x"
+                          f"{len(lon_z)}) differs from the velocity grid "
                           f"({grid['nlat']}x{grid['nlon']}); no water level for this domain",
                           file=sys.stderr)
-                    wl_state["ok"] = False
+                    wl_off.set()
                     for s in slabs.values():
                         s["wl"], s["wl_valid"], s["wl_hours"] = [], [], []
                     continue
@@ -271,7 +285,9 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
                 continue
             finally:
                 del sb
-            zvalid = np.isfinite(z)
+            # Only where there are currents this hour: a wet/dry model can
+            # keep sea surface height finite on cells without velocities.
+            zvalid = np.isfinite(z) & valid
             for rid in rids:
                 js, is_, _, _ = meta[rid]
                 step = REGIONS[rid].get("pool_step", 1)
@@ -280,7 +296,10 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
                     rz, cnt = pool_weighted(rz, rzv, step)
                     rzv = cnt > 0
                 s = slabs[rid]
-                s["wl"].append(rz)
+                if not wl_hour_usable(REGIONS[rid], rzv, s["valid"][-1]):
+                    s["wl_thin"] += 1  # readable but (nearly) empty: dropped like a missing hour
+                    continue
+                s["wl"].append(rz.astype(np.float32))
                 s["wl_valid"].append(rzv)
                 s["wl_hours"].append(h)
 
@@ -320,7 +339,10 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
         wl_ok = True
         if waterlevel:
             wl_ok = False
-            if wl_state["ok"] and enough_wl_steps(rid, REGIONS[rid], len(s["wl_hours"]),
+            if s["wl_thin"] and not wl_off.is_set():
+                print(f"  {rid}: water level dropped {s['wl_thin']} hour(s) whose sea surface "
+                      f"height covers too few currents cells", file=sys.stderr)
+            if not wl_off.is_set() and enough_wl_steps(rid, REGIONS[rid], len(s["wl_hours"]),
                                                   len(s["hours"])):
                 arr = dict(lat0=geometry[0], lon0=geometry[1], inc_lat=geometry[2],
                            inc_lon=geometry[3], ni=ni, nj=nj, bd=bd, bt=bt,
