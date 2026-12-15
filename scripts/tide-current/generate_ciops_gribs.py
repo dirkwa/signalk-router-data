@@ -33,6 +33,13 @@ and the catalog entry comes from sources/eccc_ciops.py.
 Usage:
     python generate_ciops_gribs.py [--output-dir DIR] [--regions r1,r2]
                                    [--forecast-hours N] [--run YYYYMMDDHH]
+                                   [--no-waterlevel]
+
+Water level: the SeaSfcHeight_Sfc file (sossheig) of each hour is fetched
+next to the velocities and written per region as <rid>_wl_native.grb2 (see
+waterlevel_writer.py). It is optional: a missing file, grid mismatch or failed
+check only drops that hour or file, never the currents; the run then exits 2
+if a region lost its water-level file.
 
 Requires: numpy, netCDF4, eccodes (not installed by the weekly index
 generator — this script runs in its own workflow).
@@ -51,6 +58,7 @@ import netCDF4
 import numpy as np
 
 from grib2_writer import UNIFORMITY_TOLERANCE_FRACTION, encode_grib2, pool_weighted, retry
+from waterlevel_writer import enough_wl_steps, try_write_waterlevel
 
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
@@ -66,6 +74,10 @@ DOWNLOAD_WORKERS = 8
 # Velocities beyond this (m/s) are treated as missing — guards against an
 # unmasked fill value slipping through (CIOPS uses 1e20).
 MAX_ABS_VELOCITY = 20.0
+# Sea surface heights beyond this (m) are treated as missing: only catches an
+# unmasked fill value (1e20). Real outliers below it are left to
+# check_waterlevel's 12 m rule, which fails the file instead of hiding them.
+FILL_GUARD_WL_M = 100.0
 # How many past days of runs to probe when looking for a complete run.
 SEARCH_DAYS = 2
 
@@ -153,26 +165,54 @@ def _read_component(data: bytes, var: str, label: str) -> tuple:
     return lat, lon, arr
 
 
+def _read_ssh(data: bytes, label: str) -> tuple:
+    """(lat, lon, sea surface height in m, NaN where missing) of a
+    SeaSfcHeight_Sfc file."""
+    ds = netCDF4.Dataset("inmemory.nc", memory=data)
+    try:
+        ds.set_auto_mask(True)
+        lat = ds["latitude"][:]
+        lon = ds["longitude"][:]
+        arr = np.ma.filled(ds["sossheig"][0].astype(np.float64), np.nan)
+    finally:
+        ds.close()
+    arr[~np.isfinite(arr) | (np.abs(arr) > FILL_GUARD_WL_M)] = np.nan
+    return lat, lon, arr
+
+
 def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
-                   hours: list, out_dir: str) -> dict:
+                   hours: list, out_dir: str, waterlevel: bool = True) -> dict:
     """Download every hour of one domain and encode all of its regions.
-    Returns {region_id: output path or None}."""
+    Returns {region_id: (output path or None, water-level ok)}; water level
+    is ok when it was not requested."""
     label = f"{domain} {run_date}T{run_hour}Z"
     grid = {}       # domain-wide axis description, fixed by the first file
-    slabs = {rid: {"u": [], "v": [], "valid": [], "hours": []} for rid in rids}
+    slabs = {rid: {"u": [], "v": [], "valid": [], "hours": [],
+                   "wl": [], "wl_valid": [], "wl_hours": []} for rid in rids}
     meta = {}       # per-region (lat0, lon0, inc_lat, inc_lon, ni, nj)
+    wl_state = {"ok": waterlevel}   # False once water level is dropped for the domain
 
     def fetch_hour(h):
         ux = retry(_fetch, label=f"{label} X+{h:03d}",
                    url=eccc_ciops.file_url(domain, run_date, run_hour, "X", h))
         vy = retry(_fetch, label=f"{label} Y+{h:03d}",
                    url=eccc_ciops.file_url(domain, run_date, run_hour, "Y", h))
-        return h, ux, vy
+        sb = None
+        if waterlevel:
+            # Water level never costs the currents hour: fewer attempts than
+            # the velocities (a missing file is not worth a long wait x hours).
+            try:
+                sb = retry(_fetch, label=f"{label} SSH+{h:03d}", attempts=2, delay=5,
+                           url=eccc_ciops.wl_file_url(domain, run_date, run_hour, h))
+            except Exception as e:
+                print(f"  {label} +{h:03d}h: no sea surface height ({type(e).__name__}: {e})",
+                      file=sys.stderr)
+        return h, ux, vy, sb
 
     with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
         # map() yields in submission order, so hours stay ascending while
         # downloads run ahead in parallel; each pair is dropped once cut.
-        for h, xb, yb in pool.map(fetch_hour, hours):
+        for h, xb, yb, sb in pool.map(fetch_hour, hours):
             lat, lon, u = _read_component(xb, "vozocrtx", label)
             lat_v, lon_v, v = _read_component(yb, "vomecrty", label)
             del xb, yb
@@ -209,6 +249,41 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
                 s["valid"].append(rvalid)
                 s["hours"].append(h)
 
+            if sb is None or not wl_state["ok"]:
+                continue
+            # Water level from here on: any problem drops this hour (read
+            # error) or the whole domain (grid mismatch), never the currents.
+            try:
+                lat_z, lon_z, z = _read_ssh(sb, label)
+                if len(lat_z) != grid["nlat"] or len(lon_z) != grid["nlon"] \
+                        or z.shape != (grid["nlat"], grid["nlon"]):
+                    print(f"  {label}: sea surface height grid {z.shape} / {len(lat_z)}x"
+                          f"{len(lon_z)} differs from the domain grid "
+                          f"({grid['nlat']}x{grid['nlon']}); no water level for this domain",
+                          file=sys.stderr)
+                    wl_state["ok"] = False
+                    for s in slabs.values():
+                        s["wl"], s["wl_valid"], s["wl_hours"] = [], [], []
+                    continue
+            except Exception as e:
+                print(f"  {label} +{h:03d}h: sea surface height unreadable "
+                      f"({type(e).__name__}: {e})", file=sys.stderr)
+                continue
+            finally:
+                del sb
+            zvalid = np.isfinite(z)
+            for rid in rids:
+                js, is_, _, _ = meta[rid]
+                step = REGIONS[rid].get("pool_step", 1)
+                rz, rzv = z[js, is_].copy(), zvalid[js, is_].copy()
+                if step > 1:
+                    rz, cnt = pool_weighted(rz, rzv, step)
+                    rzv = cnt > 0
+                s = slabs[rid]
+                s["wl"].append(rz)
+                s["wl_valid"].append(rzv)
+                s["wl_hours"].append(h)
+
     bd = int(run_date)
     bt = int(run_hour) * 100
     results = {}
@@ -224,27 +299,36 @@ def process_domain(domain: str, rids: list, run_date: str, run_hour: str,
         lon0 = rlon0 + grid["inc_lon"] * (step - 1) / 2.0
         nj, ni = s["u"][0].shape
         out = os.path.join(out_dir, f"{rid}_currents.grb2")
+        geometry = (round(lat0, 6), round(lon0, 6), round(inc_lat, 6), round(inc_lon, 6))
         # Per-region isolation: one region failing to encode must not stop
         # the domain's other regions (main() reports the missing ones and
         # exits 2, so the workflow still uploads the rest).
         try:
             # Round the grid geometry to what GRIB2 stores (micro-degrees) so
             # the declared last grid point is consistent with Ni/Nj x increment.
-            encode_grib2(
-                round(lat0, 6), round(lon0, 6), round(inc_lat, 6), round(inc_lon, 6), ni, nj,
-                s["u"], s["v"], s["valid"], s["valid"], s["hours"], bd, bt, out,
-            )
+            encode_grib2(*geometry, ni, nj,
+                         s["u"], s["v"], s["valid"], s["valid"], s["hours"], bd, bt, out)
         except Exception as e:
             print(f"  {rid}: encode ERROR — {type(e).__name__}: {e!r}", file=sys.stderr)
             traceback.print_exc()
-            results[rid] = None
-            continue
-        finally:
+            results[rid] = (None, True)
             slabs[rid] = None
+            continue
         wet = int(s["valid"][0].sum())
         print(f"  {rid}: {ni}x{nj} cells, {wet} wet, {len(s['hours'])} steps, "
               f"{os.path.getsize(out)} bytes", file=sys.stderr)
-        results[rid] = out
+        wl_ok = True
+        if waterlevel:
+            wl_ok = False
+            if wl_state["ok"] and enough_wl_steps(rid, REGIONS[rid], len(s["wl_hours"]),
+                                                  len(s["hours"])):
+                arr = dict(lat0=geometry[0], lon0=geometry[1], inc_lat=geometry[2],
+                           inc_lon=geometry[3], ni=ni, nj=nj, bd=bd, bt=bt,
+                           hours=s["hours"], valid=s["valid"], wl=s["wl"],
+                           wl_valid=s["wl_valid"], wl_hours=s["wl_hours"])
+                wl_ok = try_write_waterlevel(rid, REGIONS[rid], arr, out_dir)
+        slabs[rid] = None
+        results[rid] = (out, wl_ok)
     return results
 
 
@@ -257,6 +341,8 @@ def main():
                         help="Override the forecast horizon for every region (testing only)")
     parser.add_argument("--run", default=None,
                         help="Use this run (YYYYMMDDHH) instead of the latest complete one")
+    parser.add_argument("--no-waterlevel", action="store_true",
+                        help="Skip the water-level file and do not fetch the SeaSfcHeight files")
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -283,33 +369,41 @@ def main():
         run_date, run_hour = found
     print(f"Using CIOPS run {run_date}T{run_hour}Z", file=sys.stderr)
 
-    generated, failed = 0, list(unknown)
+    generated, failed, wl_failed = 0, list(unknown), []
     for domain, rids in by_domain.items():
         hours = list(range(1, max(args.forecast_hours or REGIONS[r]["forecast_hours"]
                                   for r in rids) + 1))
         print(f"\n=== {domain}: {', '.join(rids)} ({len(hours)} h) ===", file=sys.stderr)
         try:
-            results = process_domain(domain, rids, run_date, run_hour, hours, args.output_dir)
+            results = process_domain(domain, rids, run_date, run_hour, hours, args.output_dir,
+                                     waterlevel=not args.no_waterlevel)
         except Exception as e:
             print(f"  {domain}: ERROR — {type(e).__name__}: {e!r}", file=sys.stderr)
             traceback.print_exc()
             results = {}
         for rid in rids:
-            path = results.get(rid)
+            path, wl_ok = results.get(rid, (None, True))
             if path and os.path.exists(path):
                 generated += 1
+                if not wl_ok:
+                    wl_failed.append(rid)
             else:
                 print(f"  {rid}: Failed to generate GRIB2", file=sys.stderr)
                 failed.append(rid)
 
     # Same exit-code contract as generate_ibi_gribs.py: 1 = nothing produced,
-    # 2 = some regions failed (the workflow still uploads the others).
+    # 2 = some regions failed, or lost their water-level file (the workflow
+    # still uploads the others).
     if generated == 0:
         print("\nNo GRIB2 files generated for any region — failing.", file=sys.stderr)
         sys.exit(1)
     if failed:
         print(f"\n{len(failed)} region(s) failed to generate: {', '.join(failed)} — failing.",
               file=sys.stderr)
+    if wl_failed:
+        print(f"\nWater level failed for {len(wl_failed)} region(s): "
+              f"{', '.join(wl_failed)} — failing.", file=sys.stderr)
+    if failed or wl_failed:
         sys.exit(2)
 
 
