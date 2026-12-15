@@ -906,6 +906,7 @@ def test_ofs_configs():
     lakes = {"leofs", "lmhofs", "loofs", "lsofs"}
     for mid, m in allm.items():
         assert (m.get("min_tidal_std_m") == 0.001) == (mid in lakes)
+        assert (m.get("min_tidal_std_m") == 0.01) == (mid == "ngofs2")
         assert bool(m.get("clip_wl_to_currents")) == (mid in nos_ofs.CURVILINEAR_MODELS)
 
 

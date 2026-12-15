@@ -78,6 +78,12 @@ GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/
 # which still fails a frozen field.
 GREAT_LAKES_MIN_TIDAL_STD_M = 0.001
 
+# NGOFS2: northern Gulf of Mexico tides are small and mostly diurnal; the
+# first full run (2026-12-15) logged a median temporal std of 0.067 m, close
+# to the 0.05 m default, and the diurnal tide weakens further around the
+# equatorial-tide phase. Lower floor so a correct calm run is not refused.
+NGOFS2_MIN_TIDAL_STD_M = 0.01
+
 # vertical_datum "model_native": zeta is tagged as the raw model field. Its
 # long_name ("free-surface referenced to mean sea level") is identical in ROMS
 # and FVCOM files, including the Great Lakes, so it is not trusted as an MSL
@@ -131,6 +137,7 @@ MODELS = {
         "bounds": {"min_lat": 21.7, "max_lat": 30.9, "min_lon": -97.9, "max_lon": -85.7},
         "target_res_deg": 0.05,
         "vertical_datum": "model_native",
+        "min_tidal_std_m": NGOFS2_MIN_TIDAL_STD_M,
     },
     "sscofs": {
         "name": "Salish Sea and Columbia River Operational Forecast System",
