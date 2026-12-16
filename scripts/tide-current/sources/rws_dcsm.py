@@ -48,12 +48,12 @@ import sys
 
 # Gate for the catalog entry, same convention as cmems_nws.PUBLISH_TO_CATALOG.
 PUBLISH_TO_CATALOG = True
-# Water level is NOT advertised yet (gauge gate, #28 A): the DCSM level is
-# relative to its own model reference and has not been checked against gauges.
+# The water level is advertised (gauge check against five RWS gauges over
+# +0..+48 h passed, see the PR); its datum is the model's own, model_native.
 # Credit line of the water-level source description (the currents description is separate).
 WATERLEVEL_ATTRIBUTION = (
-    "Source: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); processed by signalk-router-data. Not an official Rijkswaterstaat product; not for official navigation.")
-PUBLISH_WATERLEVEL_TO_CATALOG = False
+    "Source: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos), open data (CC0 1.0); processed by signalk-router-data, licensed CC-BY-4.0. Not an official Rijkswaterstaat product and not endorsed by Rijkswaterstaat or Deltares. Not for official navigation.")
+PUBLISH_WATERLEVEL_TO_CATALOG = True
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from catalog_waterlevel import emit  # noqa: E402
