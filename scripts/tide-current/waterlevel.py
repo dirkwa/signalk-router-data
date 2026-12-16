@@ -149,6 +149,13 @@ def mask_above_local(field, valid, window=11, max_above_m=0.5, min_neighbours=10
     Only high outliers are removed: a cell below its surroundings (a channel)
     is kept.
 
+    The defaults (min_neighbours=10, max_passes=1) are conservative. The DCSM
+    config uses stronger values, min_neighbours=3 and max_passes=10: on live
+    DCSM runs a single pass left raised patches wider than ~5 cells standing
+    (only their rim goes per pass), and the sparse remnants of the Saeftinghe
+    marsh have only 3-9 valid neighbours, so min_neighbours=10 kept cells up
+    to 2.7 m above the water.
+
     Why: DCSM keeps dry flats and marsh (Saeftinghe, Wadden flats) at a level
     1-2.4 m above the water around them, which survives the source-grid pond
     filter and the regridding. numpy only (sliding windows, in row chunks).
@@ -160,14 +167,22 @@ def mask_above_local(field, valid, window=11, max_above_m=0.5, min_neighbours=10
     if max_passes < 1:
         raise ValueError("max_passes must be >= 1")
     start = valid
+    h = window // 2
+    rows_todo = None  # first pass: every row
     for _ in range(max_passes):
-        valid, n = _above_local_pass(field, valid, window, max_above_m, min_neighbours)
+        new, n = _above_local_pass(field, valid, window, max_above_m, min_neighbours, rows_todo)
         if n == 0:
             break
+        # Only cells within h rows of a removed cell see a changed window.
+        lost = np.flatnonzero((valid & ~new).any(axis=1))
+        rows_todo = np.zeros(field.shape[0], dtype=bool)
+        for r in lost:
+            rows_todo[max(r - h, 0):r + h + 1] = True
+        valid = new
     return valid, int(start.sum() - valid.sum())
 
 
-def _above_local_pass(field, valid, window, max_above_m, min_neighbours):
+def _above_local_pass(field, valid, window, max_above_m, min_neighbours, rows_todo=None):
     h = window // 2
     nr, nc = field.shape
     vals = np.where(valid, field, np.nan)
@@ -175,7 +190,10 @@ def _above_local_pass(field, valid, window, max_above_m, min_neighbours):
     padded[h:h + nr, h:h + nc] = vals
     win = np.lib.stride_tricks.sliding_window_view(padded, (window, window))
     out = valid.copy()
-    rows_with_cells = np.flatnonzero(valid.any(axis=1))
+    has_cells = valid.any(axis=1)
+    if rows_todo is not None:
+        has_cells &= rows_todo
+    rows_with_cells = np.flatnonzero(has_cells)
     chunk = 32
     for start in range(0, len(rows_with_cells), chunk):
         rows = rows_with_cells[start:start + chunk]

@@ -334,3 +334,57 @@ def test_above_local_max_passes_validated():
     z, ok = _flat(5)
     with pytest.raises(ValueError):
         wl.mask_above_local(z, ok, max_passes=0)
+
+
+def test_above_local_self_exclusion_window3():
+    z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 1.0, 1.0]])  # centre 1, 4 nbrs 0, 4 nbrs 1
+    out, n = wl.mask_above_local(z, np.ones((3, 3), bool), window=3, max_above_m=0.4, min_neighbours=8)
+    # median of the 8 neighbours is 0.5; the centre (1.0) is 0.5 above: removed.
+    # With the centre included the median would be 1.0 (kept).
+    assert not out[1, 1]
+    # no other cell is high enough above its (edge) neighbourhood
+    assert out.sum() == 8 and n == 1
+
+
+def _brute(field, valid, window, max_above, min_nb, passes):
+    h = window // 2
+    valid = valid & np.isfinite(field)
+    for _ in range(passes):
+        new = valid.copy()
+        for r in range(field.shape[0]):
+            for c in range(field.shape[1]):
+                if not valid[r, c]:
+                    continue
+                vals = [field[rr, cc] for rr in range(max(r - h, 0), min(r + h + 1, field.shape[0]))
+                        for cc in range(max(c - h, 0), min(c + h + 1, field.shape[1]))
+                        if (rr, cc) != (r, c) and valid[rr, cc]]
+                if len(vals) >= min_nb and field[r, c] - np.median(vals) > max_above:
+                    new[r, c] = False
+        if (new == valid).all():
+            break
+        valid = new
+    return valid
+
+
+@pytest.mark.parametrize("passes", [1, 4])
+def test_above_local_matches_brute_force_across_chunks(passes):
+    rng = np.random.default_rng(3)
+    z = rng.normal(0, 0.3, (100, 20)) + 0.01 * np.arange(20)
+    z[rng.random(z.shape) < 0.04] += 1.5  # spikes, incl. near the 32-row chunk edges
+    z[31:34, 5:9] += 1.2
+    z[63:65, 10:14] += 1.2
+    ok = rng.random(z.shape) > 0.1
+    z[~ok] = np.where(rng.random((~ok).sum()) < 0.5, np.nan, 9.0)  # NaN and invalid-but-finite
+    got, n = wl.mask_above_local(z, ok, window=7, max_above_m=0.5, min_neighbours=4, max_passes=passes)
+    exp = _brute(z, ok, 7, 0.5, 4, passes)
+    np.testing.assert_array_equal(got, exp)
+    assert n == int((ok & np.isfinite(z)).sum() - exp.sum()) and n > 0
+
+
+def test_above_local_threshold_is_strict():
+    z = np.zeros((7, 7))
+    z[3, 3] = 0.5
+    ok = np.ones((7, 7), bool)
+    assert wl.mask_above_local(z, ok, max_above_m=0.5, min_neighbours=1)[1] == 0
+    z[3, 3] = 0.5001
+    assert wl.mask_above_local(z, ok, max_above_m=0.5, min_neighbours=1)[1] == 1

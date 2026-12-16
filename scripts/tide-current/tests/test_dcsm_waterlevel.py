@@ -303,13 +303,43 @@ def test_above_local_filter_applied_per_step_before_check(tmp_path, monkeypatch)
 
 
 def test_above_local_filter_removes_spike_cells(tmp_path):
-    # A raised patch that the source-grid pond filter lets through (tile has
-    # too few tidal cells for it to act) is dropped from the output.
-    cfg = dict(REGION["above_local_filter"], max_above_m=100.0)
+    # A patch 0.8 m above its surroundings that moves with the tide: the pond
+    # filter (loosened here so it cannot act) and the stagnation rule keep it;
+    # only the above-local filter can drop it.
+    def spiked(lon, lat, t):
+        sep = _eta(lon, lat, t)
+        sep[7:9, 3:5] += 0.8
+        return sep
+
+    loose = dict(REGION["ponded_filter"], max_above_m=50.0)
+    cfg_off = dict(REGION["above_local_filter"], max_above_m=100.0)
     on, off = tmp_path / "on", tmp_path / "off"
     on.mkdir(), off.mkdir()
-    gen.process_region(RID, dict(REGION, above_local_filter=cfg), _src(), ANALYSIS, SLOTS, str(off))
-    gen.process_region(RID, REGION, _src(), ANALYSIS, SLOTS, str(on))
+    base = dict(REGION, ponded_filter=loose)
+    gen.process_region(RID, dict(base, above_local_filter=cfg_off), _src(sep_fn=spiked), ANALYSIS, SLOTS, str(off))
+    gen.process_region(RID, base, _src(sep_fn=spiked), ANALYSIS, SLOTS, str(on))
     a = _decode(on / "t_wl_native.grb2")
     b = _decode(off / "t_wl_native.grb2")
-    assert all(x["ok"].sum() <= y["ok"].sum() for x, y in zip(a, b))
+    assert all((x["ok"] <= y["ok"]).all() for x, y in zip(a, b))  # never makes a cell valid
+    assert any(x["ok"].sum() < y["ok"].sum() for x, y in zip(a, b))
+    lats, lons = gen.target_axes(REGION["bounds"], 0.005, 0.005)
+    lon_g, lat_g = np.meshgrid(lons, lats)
+    # the dropped cells are missing in the file, were valid and ~0.5 m+ high without the filter
+    for x, y, t in zip(a, b, range(NT)):
+        gone = y["ok"] & ~x["ok"]
+        if gone.any():
+            assert not x["ok"][gone].any()
+            assert (y["vals"][gone] - _eta(lon_g, lat_g, t)[gone] > 0.4).all()
+    # cells away from the patch are untouched
+    far = (np.hypot(lat_g - 53.075, lon_g - 5.035) > 0.04)
+    for x, y in zip(a, b):
+        np.testing.assert_array_equal(x["ok"][far], y["ok"][far])
+
+
+def test_dcsm_waterlevel_description():
+    import rws_dcsm
+    wl = rws_dcsm.build_source  # currents source; the water-level one comes from emit
+    from catalog_waterlevel import emit
+    out = emit(wl(), rws_dcsm.REGIONS, rws_dcsm.GITHUB_RELEASE_BASE, True, rws_dcsm.WATERLEVEL_ATTRIBUTION)
+    desc = next(s for s in out if s["type"] == "grib2-waterlevel")["description"]
+    assert "Not for official navigation" in desc and "CC0" in desc
