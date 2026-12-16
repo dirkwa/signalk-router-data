@@ -48,12 +48,12 @@ import sys
 
 # Gate for the catalog entry, same convention as cmems_nws.PUBLISH_TO_CATALOG.
 PUBLISH_TO_CATALOG = True
-# Water level is NOT advertised yet (gauge gate, #28 A): the DCSM level is
-# relative to its own model reference and has not been checked against gauges.
+# The water level is advertised (gauge check against five RWS gauges over
+# +0..+48 h passed, see the PR); its datum is the model's own, model_native.
 # Credit line of the water-level source description (the currents description is separate).
 WATERLEVEL_ATTRIBUTION = (
-    "Source: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); processed by signalk-router-data. Not an official Rijkswaterstaat product; not for official navigation.")
-PUBLISH_WATERLEVEL_TO_CATALOG = False
+    "Source: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos), open data (CC0 1.0); processed by signalk-router-data, licensed CC-BY-4.0. Not an official Rijkswaterstaat product and not endorsed by Rijkswaterstaat or Deltares. Not for official navigation.")
+PUBLISH_WATERLEVEL_TO_CATALOG = True
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from catalog_waterlevel import emit  # noqa: E402
@@ -96,6 +96,17 @@ PONDED_FILTER = {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cel
                  # fallen past them: drop a cell that moved < stagnant_m per
                  # hour while the tile's reference moves > ref_rate_m/h.
                  "stagnant_m": 0.01, "ref_rate_m": 0.10}
+# Spike filter on the regridded output (waterlevel.mask_above_local): a cell
+# more than max_above_m above the median of the other valid cells in its
+# window x window neighbourhood is dropped (dry flats and marsh such as
+# Saeftinghe, up to 2.4 m above the water around them). Cells with fewer than
+# min_neighbours valid neighbours are kept (3: the sparse remnants of the
+# Saeftinghe marsh have 3-9 and stood up to 2.7 m above the water). Live run
+# 2026-12-15 21Z: up to 36 (Wadden) / 16 (Delta) such cells per step. Raised
+# patches wider than ~5 cells only lose their rim per pass, so the pass
+# repeats (max_passes); on the 2026-12-14 09Z run it was stable after 5 extra
+# passes.
+ABOVE_LOCAL_FILTER = {"window": 11, "max_above_m": 0.5, "min_neighbours": 3, "max_passes": 10}
 # Tidal cells are found from the temporal range, which needs a full tide:
 # 13 hourly steps (+0..+12 h) cover one period of ~12.4 h. With fewer steps
 # (e.g. a --forecast-hours 3 smoke run) water level is skipped.
@@ -121,6 +132,7 @@ REGIONS = {
         "vertical_datum": "model_native",
         "min_wet_fraction": MIN_WET_FRACTION,
         "ponded_filter": PONDED_FILTER,
+        "above_local_filter": ABOVE_LOCAL_FILTER,
         "min_wl_steps": MIN_WL_STEPS,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.
@@ -138,6 +150,7 @@ REGIONS = {
         "vertical_datum": "model_native",
         "min_wet_fraction": MIN_WET_FRACTION,
         "ponded_filter": PONDED_FILTER,
+        "above_local_filter": ABOVE_LOCAL_FILTER,
         "min_wl_steps": MIN_WL_STEPS,
         # forecast_hours: guaranteed minimum (shorter runs are rejected);
         # max_forecast_hours: written when the run has it.

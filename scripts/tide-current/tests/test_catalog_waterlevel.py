@@ -26,10 +26,11 @@ COMMITTED_INDEX = os.path.abspath(os.path.join(TC, "..", "..", "tide-current-ind
 if SOURCES_DIR not in sys.path:
     sys.path.insert(0, SOURCES_DIR)
 
-WL_COLLECTORS = ["cmems_ibi", "cmems_nws", "cmems_med", "cmems_bal", "nos_ofs", "eccc_ciops", "norkyst"]
-ALL_COLLECTORS = WL_COLLECTORS + ["rws_dcsm"]
+WL_COLLECTORS = ["cmems_ibi", "cmems_nws", "cmems_med", "cmems_bal", "nos_ofs", "eccc_ciops", "norkyst",
+                 "rws_dcsm"]
+ALL_COLLECTORS = WL_COLLECTORS
 EXPECTED_WL_FILES = {"cmems_ibi": 4, "cmems_nws": 12, "cmems_med": 10, "cmems_bal": 10,
-                     "nos_ofs": 15, "eccc_ciops": 9, "norkyst": 4}
+                     "nos_ofs": 15, "eccc_ciops": 9, "norkyst": 4, "rws_dcsm": 2}
 VOLATILE = ("last_checked", "generated")
 
 
@@ -97,8 +98,7 @@ print(json.dumps(sizes))
                        capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     sizes = json.loads(r.stdout)
-    assert {k: v for k, v in sizes.items() if k != "rws_dcsm"} == {k: 2 for k in WL_COLLECTORS}
-    assert sizes["rws_dcsm"] == 1
+    assert sizes == {k: 2 for k in WL_COLLECTORS}
 
 
 # --- builder ------------------------------------------------------------------
@@ -204,12 +204,17 @@ def test_collector_emits_currents_and_waterlevel(name, capsys):
     assert gi.check_cross_source(out)[1] == []
 
 
-def test_dcsm_emits_no_waterlevel(capsys):
+def test_dcsm_emits_waterlevel(capsys):
     import rws_dcsm
-    assert rws_dcsm.PUBLISH_WATERLEVEL_TO_CATALOG is False
+    assert rws_dcsm.PUBLISH_WATERLEVEL_TO_CATALOG is True
     out = run_collector("rws_dcsm", capsys)
-    assert [s["type"] for s in out] == ["grib2"]
-    assert "waterlevel" not in json.dumps(out)
+    assert [s["type"] for s in out] == ["grib2", "grib2-waterlevel"]
+    wl = out[1]
+    assert wl["id"] == "rws_dcsm_waterlevel" and wl["currents_source_id"] == "rws_dcsm"
+    assert [f["url_template"].rsplit("/", 1)[1] for f in wl["files"]] == [
+        "dcsm_wadden_wl_native.grb2", "dcsm_delta_wl_native.grb2"]
+    assert all(f["vertical_datum"] == "model_native" for f in wl["files"])
+    assert "CC0" in wl["description"]
 
 
 @pytest.mark.parametrize("name", WL_COLLECTORS)
@@ -346,10 +351,10 @@ def collector_index(capsys):
 def test_index_from_collectors(capsys):
     index = collector_index(capsys)
     assert index["catalog_schema_version"] == "1.1.0"
-    assert index["source_count"] == 8 + 7
+    assert index["source_count"] == 8 + 8
     wl = [s for s in index["sources"] if s["type"] == "grib2-waterlevel"]
-    assert sum(len(s["files"]) for s in wl) == 64
-    assert "rws_dcsm_waterlevel" not in [s["id"] for s in wl]
+    assert sum(len(s["files"]) for s in wl) == 66
+    assert "rws_dcsm_waterlevel" in [s["id"] for s in wl]
 
 
 def test_opencpn_catalog_has_no_waterlevel(capsys):
@@ -398,13 +403,12 @@ def test_render_coverage_map_uses_the_filter():
 
 def test_release_notes_water_level_column(monkeypatch, capsys):
     import currents_release_notes as crn
-    for key, expect in (("ibi", True), ("dcsm", False)):
+    for key, wl_file in (("ibi", "ibi_galicia_wl_native.grb2"), ("dcsm", "dcsm_wadden_wl_native.grb2")):
         monkeypatch.setattr(sys, "argv", ["x", key])
         crn.main()
         out = capsys.readouterr().out
-        assert ("Water level" in out and "model level (not chart datum)" in out) is expect
-        if expect:
-            assert "ibi_galicia_wl_native.grb2" in out
+        assert "Water level" in out and "model level (not chart datum)" in out
+        assert wl_file in out
 
 
 def test_ofs_release_notes_water_level_column(capsys):

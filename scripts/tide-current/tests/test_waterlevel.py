@@ -231,3 +231,160 @@ def test_regrid_target_invalid_is_missing():
                             np.ones(3, bool))
     assert ok.tolist() == [True, False, True]
     assert np.isnan(out[1])
+
+
+# ---- mask_above_local ----
+
+def _flat(n=30, level=0.0):
+    z = np.full((n, n), level)
+    return z, np.ones((n, n), dtype=bool)
+
+
+def test_above_local_removes_raised_block():
+    z, ok = _flat()
+    z[10:13, 10:13] = 1.0  # 3x3 block, 1 m up
+    out, removed = wl.mask_above_local(z, ok)
+    assert removed == 9 and not out[10:13, 10:13].any()
+    assert out.sum() == ok.sum() - 9
+
+
+def test_above_local_keeps_sloping_tide():
+    jj, ii = np.meshgrid(np.arange(30), np.arange(30), indexing="ij")
+    z = 0.02 * ii + 0.01 * jj  # 2 cm per cell: the median of a window stays within ~0.15 m
+    ok = np.ones_like(z, dtype=bool)
+    out, removed = wl.mask_above_local(z, ok)
+    assert removed == 0 and out.all()
+
+
+def test_above_local_keeps_channels_below_surroundings():
+    z, ok = _flat()
+    z[10:13, :] = -2.0  # deep channel: low outliers are not spikes
+    out, removed = wl.mask_above_local(z, ok)
+    assert removed == 0 and out.all()
+
+
+def test_above_local_nan_and_invalid_never_enter_or_become_valid():
+    z, ok = _flat()
+    z[5:9, 5:9] = np.nan
+    ok[5:9, 5:9] = False
+    z[20, 20] = 5.0
+    ok[20, 21] = False
+    z[20, 21] = 50.0  # invalid but finite: must not pull the median up
+    z[0, 0] = 99.0
+    ok[0, 0] = False  # invalid spike stays invalid
+    out, removed = wl.mask_above_local(z, ok)
+    assert not out[5:9, 5:9].any() and not out[20, 21] and not out[0, 0]
+    assert not out[20, 20] and removed == 1
+    assert not (out & ~ok).any()
+    # inputs untouched
+    assert ok.sum() == 900 - 16 - 2
+
+
+def test_above_local_median_ignores_the_cell_itself():
+    # With the cell included a 2-cell neighbourhood would be dragged up.
+    z = np.array([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
+    out, removed = wl.mask_above_local(z, np.ones((3, 3), bool), window=3, min_neighbours=3)
+    assert removed == 1 and not out[1, 1]
+
+
+def test_above_local_too_few_neighbours_is_kept():
+    z, ok = _flat()
+    ok[:] = False
+    ok[10, 10] = ok[10, 11] = True  # an isolated pair
+    z[10, 11] = 3.0
+    out, removed = wl.mask_above_local(z, ok)
+    assert removed == 0 and out[10, 10] and out[10, 11]
+    # but with enough neighbours the same height is removed
+    out2, removed2 = wl.mask_above_local(z, ok, min_neighbours=1)
+    assert removed2 == 1 and not out2[10, 11]
+
+
+def test_above_local_flat_next_to_channel():
+    # Real shape: a narrow flat 1 m above the water of the channels on both sides.
+    z = np.zeros((30, 30))
+    z[:, 12:16] = 1.0
+    ok = np.ones_like(z, dtype=bool)
+    out, removed = wl.mask_above_local(z, ok)
+    assert not out[15, 12:16].any() and removed == 30 * 4
+    assert out[:, :12].all() and out[:, 16:].all()
+
+
+def test_above_local_window_validated():
+    z, ok = _flat(5)
+    with pytest.raises(ValueError):
+        wl.mask_above_local(z, ok, window=4)
+
+
+def test_above_local_wide_patch_needs_repeated_passes():
+    z, ok = _flat(40)
+    z[10:18, 10:18] = 1.0  # 8x8 raised plateau: its own cells hold the median up
+    one, n1 = wl.mask_above_local(z, ok)
+    assert 0 < n1 < 64 and one[13, 13]
+    many, n = wl.mask_above_local(z, ok, max_passes=20)
+    assert n == 64 and many.sum() == ok.sum() - 64
+    # a plateau far wider than the window is the local level: no evidence
+    z[:, :] = 0.0
+    z[5:35, 5:35] = 1.0
+    assert wl.mask_above_local(z, ok, max_passes=20)[1] < 30 * 30
+    # a level field stops after the first pass without change
+    assert wl.mask_above_local(*_flat(), max_passes=5)[1] == 0
+
+
+def test_above_local_max_passes_validated():
+    z, ok = _flat(5)
+    with pytest.raises(ValueError):
+        wl.mask_above_local(z, ok, max_passes=0)
+
+
+def test_above_local_self_exclusion_window3():
+    z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 1.0, 1.0]])  # centre 1, 4 nbrs 0, 4 nbrs 1
+    out, n = wl.mask_above_local(z, np.ones((3, 3), bool), window=3, max_above_m=0.4, min_neighbours=8)
+    # median of the 8 neighbours is 0.5; the centre (1.0) is 0.5 above: removed.
+    # With the centre included the median would be 1.0 (kept).
+    assert not out[1, 1]
+    # no other cell is high enough above its (edge) neighbourhood
+    assert out.sum() == 8 and n == 1
+
+
+def _brute(field, valid, window, max_above, min_nb, passes):
+    h = window // 2
+    valid = valid & np.isfinite(field)
+    for _ in range(passes):
+        new = valid.copy()
+        for r in range(field.shape[0]):
+            for c in range(field.shape[1]):
+                if not valid[r, c]:
+                    continue
+                vals = [field[rr, cc] for rr in range(max(r - h, 0), min(r + h + 1, field.shape[0]))
+                        for cc in range(max(c - h, 0), min(c + h + 1, field.shape[1]))
+                        if (rr, cc) != (r, c) and valid[rr, cc]]
+                if len(vals) >= min_nb and field[r, c] - np.median(vals) > max_above:
+                    new[r, c] = False
+        if (new == valid).all():
+            break
+        valid = new
+    return valid
+
+
+@pytest.mark.parametrize("passes", [1, 4])
+def test_above_local_matches_brute_force_across_chunks(passes):
+    rng = np.random.default_rng(3)
+    z = rng.normal(0, 0.3, (100, 20)) + 0.01 * np.arange(20)
+    z[rng.random(z.shape) < 0.04] += 1.5  # spikes, incl. near the 32-row chunk edges
+    z[31:34, 5:9] += 1.2
+    z[63:65, 10:14] += 1.2
+    ok = rng.random(z.shape) > 0.1
+    z[~ok] = np.where(rng.random((~ok).sum()) < 0.5, np.nan, 9.0)  # NaN and invalid-but-finite
+    got, n = wl.mask_above_local(z, ok, window=7, max_above_m=0.5, min_neighbours=4, max_passes=passes)
+    exp = _brute(z, ok, 7, 0.5, 4, passes)
+    np.testing.assert_array_equal(got, exp)
+    assert n == int((ok & np.isfinite(z)).sum() - exp.sum()) and n > 0
+
+
+def test_above_local_threshold_is_strict():
+    z = np.zeros((7, 7))
+    z[3, 3] = 0.5
+    ok = np.ones((7, 7), bool)
+    assert wl.mask_above_local(z, ok, max_above_m=0.5, min_neighbours=1)[1] == 0
+    z[3, 3] = 0.5001
+    assert wl.mask_above_local(z, ok, max_above_m=0.5, min_neighbours=1)[1] == 1

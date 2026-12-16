@@ -23,6 +23,8 @@ removed would be `_wl_msl`; chart-datum files are `_wl_lat`, `_wl_mllw`,
 Requires: numpy.
 """
 
+import warnings
+
 import numpy as np
 
 # Datum vocabulary lives in datum_vocab (stdlib only); re-exported here.
@@ -128,6 +130,82 @@ def mask_ponded(eta3d, valid3d, block=16, quantile=20, max_above_m=0.3, min_bloc
             keep &= ~(stagnant & (rate > ref_rate_m)[:, None, None])
             out[sl] = keep
     return out, dropped
+
+
+def mask_above_local(field, valid, window=11, max_above_m=0.5, min_neighbours=10, max_passes=1):
+    """Local spike filter for one regridded water-level step.
+    Returns (valid_out, removed).
+
+    A valid cell becomes missing when it stands more than max_above_m above
+    the median of the OTHER valid cells in its window x window neighbourhood
+    (the cell itself is left out, so a spike cannot pull its own reference
+    up). With fewer than min_neighbours valid neighbours there is no evidence
+    and the cell is kept. Invalid and non-finite cells never enter a median
+    and are never made valid. Within one pass each cell is judged against the
+    mask the pass started with. A raised patch wider than about half the
+    window keeps its own median up, so only its rim goes in the first pass;
+    with max_passes > 1 the pass repeats on the thinned mask (it stops early
+    when nothing more is removed), which peels such patches from the edge in.
+    Only high outliers are removed: a cell below its surroundings (a channel)
+    is kept.
+
+    The defaults (min_neighbours=10, max_passes=1) are conservative. The DCSM
+    config uses stronger values, min_neighbours=3 and max_passes=10: on live
+    DCSM runs a single pass left raised patches wider than ~5 cells standing
+    (only their rim goes per pass), and the sparse remnants of the Saeftinghe
+    marsh have only 3-9 valid neighbours, so min_neighbours=10 kept cells up
+    to 2.7 m above the water.
+
+    Why: DCSM keeps dry flats and marsh (Saeftinghe, Wadden flats) at a level
+    1-2.4 m above the water around them, which survives the source-grid pond
+    filter and the regridding. numpy only (sliding windows, in row chunks).
+    """
+    field = np.asarray(field, dtype=float)
+    valid = np.asarray(valid, dtype=bool) & np.isfinite(field)
+    if window % 2 != 1 or window < 3:
+        raise ValueError("window must be odd and >= 3")
+    if max_passes < 1:
+        raise ValueError("max_passes must be >= 1")
+    start = valid
+    h = window // 2
+    rows_todo = None  # first pass: every row
+    for _ in range(max_passes):
+        new, n = _above_local_pass(field, valid, window, max_above_m, min_neighbours, rows_todo)
+        if n == 0:
+            break
+        # Only cells within h rows of a removed cell see a changed window.
+        lost = np.flatnonzero((valid & ~new).any(axis=1))
+        rows_todo = np.zeros(field.shape[0], dtype=bool)
+        for r in lost:
+            rows_todo[max(r - h, 0):r + h + 1] = True
+        valid = new
+    return valid, int(start.sum() - valid.sum())
+
+
+def _above_local_pass(field, valid, window, max_above_m, min_neighbours, rows_todo=None):
+    h = window // 2
+    nr, nc = field.shape
+    vals = np.where(valid, field, np.nan)
+    padded = np.full((nr + 2 * h, nc + 2 * h), np.nan)
+    padded[h:h + nr, h:h + nc] = vals
+    win = np.lib.stride_tricks.sliding_window_view(padded, (window, window))
+    out = valid.copy()
+    has_cells = valid.any(axis=1)
+    if rows_todo is not None:
+        has_cells &= rows_todo
+    rows_with_cells = np.flatnonzero(has_cells)
+    chunk = 32
+    for start in range(0, len(rows_with_cells), chunk):
+        rows = rows_with_cells[start:start + chunk]
+        w = win[rows].reshape(len(rows), nc, window * window).copy()
+        w[:, :, (window * window) // 2] = np.nan  # leave the cell itself out
+        n = np.isfinite(w).sum(axis=2)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN windows
+            med = np.nanmedian(w, axis=2)
+        bad = valid[rows] & (n >= min_neighbours) & (vals[rows] - med > max_above_m)
+        out[rows] &= ~bad
+    return out, int(valid.sum() - out.sum())
 
 
 def check_waterlevel(fields, valids, hours, *, currents_valid, currents_hours, cfg) -> list:
