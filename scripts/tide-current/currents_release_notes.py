@@ -5,13 +5,14 @@
 """
 Emit the markdown body for the rolling `<source>-currents-latest` GitHub
 releases of the CMEMS (BAL, IBI, MED, NWS) and ECCC CIOPS surface-current
-pipelines, and of the Rijkswaterstaat DCSM-FM and MET Norway NorKyst ones,
+pipelines, and of the Rijkswaterstaat DCSM-FM, MET Norway NorKyst and NOAA
+STOFS-2D-Global ones,
 generated from each source module's REGIONS so the region table never
 drifts from what the pipeline actually produces. Stdlib-only.
 (The NOAA OFS release has its own generator: ofs_release_notes.py.)
 
 Usage:
-    python3 currents_release_notes.py {bal|ibi|med|nws|ciops|dcsm|norkyst} > notes.md
+    python3 currents_release_notes.py {bal|ibi|med|nws|ciops|dcsm|norkyst|stofs} > notes.md
 """
 
 import importlib
@@ -162,6 +163,28 @@ SOURCES = {
             "These repackaged files are **not an official MET Norway product** and are not "
             "endorsed by MET Norway — do not use for primary navigation.",
             "- Background: [#5](https://github.com/marcelrv/signalk-router-data/issues/5).",
+        ],
+    },
+    "stofs": {
+        "module": "noaa_stofs",
+        "intro": (
+            "Rolling data release: gridded **forecast currents and water levels for Pacific "
+            "islands without a regional model** (tide + surge, depth-averaged), regenerated from "
+            "the newest run of NOAA's [Surge and Tide Operational Forecast System 2D Global]"
+            "(https://registry.opendata.aws/noaa-gestofs/) (STOFS-2D-Global, ADCIRC) — u/v and "
+            "the water level interpolated from the model's unstructured mesh to a regular "
+            "lat/lon grid and re-encoded as compact GRIB2."
+        ),
+        "updated": "four times a day (~04:30, 10:30, 16:30 and 22:30 UTC, from the newest model run)",
+        "footer": [
+            "- Depth-averaged currents. The mesh is ~2-2.5 km in the New Caledonian lagoon: "
+            "the large passes and channels are resolved, narrow reef passes are not.",
+            "- Water level in its own file per region, `<region>_wl_msl.grb2`: metres above "
+            "local mean sea level (GRIB2 discipline 10, category 3, parameter 1); dry reef "
+            "flats have none.",
+            "- Source: NOAA/NOS Office of Coast Survey, STOFS-2D-Global, public domain "
+            "(U.S. Government work), via the NOAA Open Data Dissemination program. These files "
+            "are **not an official NOAA product** and not endorsed by NOAA — not for navigation.",
         ],
     },
 }
