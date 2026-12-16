@@ -485,3 +485,23 @@ def test_workflow_matches_generator():
                            "generate-bsh-waterlevel.yml"), encoding="utf-8").read()
     assert bsh_currents.WATERLEVEL_RELEASE_TAG in wf
     assert "generate_bsh_waterlevel.py" in wf and "bsh_waterlevel_release_notes.py" in wf
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_main_removes_its_temp_dir_but_keeps_work_dir(tmp_path, regions, monkeypatch, ready):
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
+    os.makedirs(tmp_path / "tmp")
+    ftp = make_server(str(tmp_path / "srv"), hours=12 if ready else 6)
+    shutil.copy(os.path.join(str(tmp_path / "srv"), "Nordsee", "Current_t1_2026121600_00.grb2"),
+                os.path.join(str(tmp_path / "srv"), "Nordsee", "Current_t2_2026121600_00.grb2"))
+    args = ["--output-dir", str(tmp_path / "out"), "--forecast-hours", "12"]
+    try:
+        gen.main(args, ftp=ftp, sleep=lambda s: None)
+    except SystemExit as e:
+        assert not ready and e.code == 1
+    assert os.listdir(tmp_path / "tmp") == []
+    if ready:
+        gen.main(args + ["--work-dir", str(tmp_path / "w")], ftp=ftp, sleep=lambda s: None)
+        assert sorted(os.listdir(tmp_path / "w")) == [
+            "Current_t1_2026121600_00.grb2", "Current_t2_2026121600_00.grb2", "ku"]

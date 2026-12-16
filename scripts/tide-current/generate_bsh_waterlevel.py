@@ -439,8 +439,16 @@ def main(argv=None, *, ftp=None, sleep=time.sleep):
         sys.exit("No selected region has water level")
     os.makedirs(args.output_dir, exist_ok=True)
     ftp = ftp or FtpClient()
-    work = args.work_dir or tempfile.mkdtemp(prefix="bsh-wl-")
+    if args.work_dir:  # kept: the caller chose it
+        os.makedirs(args.work_dir, exist_ok=True)
+        _run(args, regions, ftp, sleep, args.work_dir)
+    else:  # removed on every exit path, sys.exit included
+        with tempfile.TemporaryDirectory(prefix="bsh-wl-") as work:
+            _run(args, regions, ftp, sleep, work)
 
+
+def _run(args, regions, ftp, sleep, work):
+    """Download, crop and write; exits 1 or 2 as described in main's module doc."""
     grids = sorted({cfg["hbm_grid"] for _, _, cfg in regions})
     try:
         stamp, paths = fetch_run_with_retry(ftp, grids, args.forecast_hours, work,
