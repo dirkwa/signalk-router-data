@@ -22,6 +22,7 @@ REGION = {
     "vertical_datum": "model_native", "min_wet_fraction": 0.5,
     "ponded_filter": {"block": 16, "quantile": 20, "max_above_m": 0.3, "min_block_cells": 20,
                      "min_tidal_range_m": 0.3},
+    "above_local_filter": {"window": 11, "max_above_m": 0.5, "min_neighbours": 3, "max_passes": 10},
     "min_wl_steps": NT,
     "forecast_hours": NT - 1,
 }
@@ -284,3 +285,31 @@ def test_unreadable_sep_in_later_chunk_keeps_currents(tmp_path, monkeypatch):
     assert len(opened) == 2
     assert out["sep"] is None
     assert out["velu"].shape[0] == 2 * src["velu"].shape[0]
+
+
+def test_above_local_filter_applied_per_step_before_check(tmp_path, monkeypatch):
+    calls = []
+    real = gen.mask_above_local
+
+    def spy(field, valid, **cfg):
+        out, n = real(field, valid, **cfg)
+        calls.append((cfg, n))
+        return out, n
+
+    monkeypatch.setattr(gen, "mask_above_local", spy)
+    _run(tmp_path, _src())
+    assert len(calls) == NT
+    assert all(c == REGION["above_local_filter"] for c, _ in calls)
+
+
+def test_above_local_filter_removes_spike_cells(tmp_path):
+    # A raised patch that the source-grid pond filter lets through (tile has
+    # too few tidal cells for it to act) is dropped from the output.
+    cfg = dict(REGION["above_local_filter"], max_above_m=100.0)
+    on, off = tmp_path / "on", tmp_path / "off"
+    on.mkdir(), off.mkdir()
+    gen.process_region(RID, dict(REGION, above_local_filter=cfg), _src(), ANALYSIS, SLOTS, str(off))
+    gen.process_region(RID, REGION, _src(), ANALYSIS, SLOTS, str(on))
+    a = _decode(on / "t_wl_native.grb2")
+    b = _decode(off / "t_wl_native.grb2")
+    assert all(x["ok"].sum() <= y["ok"].sum() for x, y in zip(a, b))

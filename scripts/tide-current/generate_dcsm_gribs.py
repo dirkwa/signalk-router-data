@@ -98,7 +98,7 @@ from grib2_writer import (
     CATEGORY_SURFACE_PROPERTIES, PARAM_SEA_LEVEL_DEVIATION,
     encode_grib2, encode_scalar_grib2, retry,
 )
-from waterlevel import WL_BITS_PER_VALUE, check_waterlevel, mask_ponded, regrid_wet, wl_filename
+from waterlevel import WL_BITS_PER_VALUE, check_waterlevel, mask_above_local, mask_ponded, regrid_wet, wl_filename
 
 _SOURCES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
 if _SOURCES_DIR not in sys.path:
@@ -549,11 +549,17 @@ def write_waterlevel(rid, r, src, analysis, slots, out_dir, crop, wet, mat, vali
     wet_all, tiles_dropped = mask_ponded(sv_all, wet_before, **r["ponded_filter"])
     removed = (wet_before.sum(axis=(1, 2)) - wet_all.sum(axis=(1, 2))).tolist()
 
-    fields, valids, hours, fracs = [], [], [], []
+    fields, valids, hours, fracs, spikes = [], [], [], [], []
     for (ti, lead), sv, wet_t in zip(slots, sv_all, wet_all):
         out_v, ok = regrid_wet(mat, valid, sv[wet], wet_t[wet])
-        fields.append(out_v.reshape(nj, ni))
-        valids.append(ok.reshape(nj, ni))
+        out_v = out_v.reshape(nj, ni)
+        ok = ok.reshape(nj, ni)
+        # Dry flats / marsh that stand far above the water around them
+        # survive the pond filter: drop them on the output grid.
+        ok, n_spike = mask_above_local(out_v, ok, **r["above_local_filter"])
+        spikes.append(n_spike)
+        fields.append(out_v)
+        valids.append(ok)
         hours.append(lead)
         fracs.append(float(wet_t.sum()) / float(wet.sum()))
 
@@ -563,7 +569,9 @@ def write_waterlevel(rid, r, src, analysis, slots, out_dir, crop, wet, mat, vali
     eta_txt = f"{eta.min():.2f}..{eta.max():.2f} m" if eta.size else "no valid cells"
     print(f"  {rid}: water level: wet {100 * min(fracs):.1f}-{100 * max(fracs):.1f}% of source "
           f"cells; pond filter removed {min(removed)}-{max(removed)} cells per step "
-          f"and dropped {tiles_dropped} tile(s) without enough tidal cells; eta {eta_txt}", file=sys.stderr)
+          f"and dropped {tiles_dropped} tile(s) without enough tidal cells; above-local filter "
+          f"removed {min(spikes)}/{int(np.median(spikes))}/{max(spikes)} output cells per step "
+          f"(min/median/max); eta {eta_txt}", file=sys.stderr)
     if problems:
         print(f"  {rid}: water level failed checks, not written:", file=sys.stderr)
         for p in problems:
