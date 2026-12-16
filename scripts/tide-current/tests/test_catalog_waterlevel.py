@@ -460,3 +460,17 @@ def test_release_notes_cell_bad_config_never_raises(capsys):
     assert release_notes_cell("r1", {"vertical_datum": "model_native",
                                      "datum_method": "model_mdt"}, "https://x") == "—"
     assert "warning" in capsys.readouterr().err
+
+
+def test_bsh_currents_source_golden_hash(monkeypatch, capsys):
+    """bsh_currents links straight to the BSH FTP (no generator of ours), so its
+    source is pinned too: the BSH water-level work must not change it. The FTP
+    probe is stubbed with a fixed cycle; main() prints one source, not a list."""
+    import bsh_currents
+    monkeypatch.setattr(bsh_currents, "find_latest_cycle", lambda: ("2026-12-16T00:00:00Z", "00"))
+    bsh_currents.main()
+    cur = json.loads(capsys.readouterr().out)
+    golden = json.load(open(GOLDEN, encoding="utf-8"))
+    assert currents_digest(cur) == golden["bsh_currents"], (
+        "The currents source bsh_currents changed. If on purpose, update "
+        "tests/currents_sources.sha256.json.")
