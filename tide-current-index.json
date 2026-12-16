@@ -1,8 +1,8 @@
 {
   "catalog_schema_version": "1.1.0",
   "version": 1,
-  "generated": "2026-12-16T04:16:37Z",
-  "source_count": 99,
+  "generated": "2026-12-16T17:46:53Z",
+  "source_count": 100,
   "sources": [
     {
       "id": "bsh_currents",
@@ -424,8 +424,8 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z",
-        "latest_cycle": "2026-12-15T00:00:00Z"
+        "last_checked": "2026-12-16T17:46:53Z",
+        "latest_cycle": "2026-12-16T00:00:00Z"
       },
       "files": [
         {
@@ -2707,7 +2707,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -3403,7 +3403,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -3982,7 +3982,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -4283,7 +4283,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -4739,7 +4739,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -5425,7 +5425,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -6186,7 +6186,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -6999,7 +6999,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -7773,7 +7773,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -8420,7 +8420,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -8902,7 +8902,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -9083,7 +9083,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -9385,7 +9385,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -9958,7 +9958,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -11003,7 +11003,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 24,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -11752,7 +11752,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -11855,7 +11855,7 @@
       "update_check": {
         "method": "expiry",
         "max_age_hours": 12,
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -11947,6 +11947,194 @@
       ]
     },
     {
+      "id": "rws_dcsm_waterlevel",
+      "source": "rws",
+      "type": "grib2-waterlevel",
+      "quantity": "water_level",
+      "units": "m",
+      "currents_source_id": "rws_dcsm",
+      "name": "Water Level Forecasts \u2014 Dutch Wadden Sea & Delta (Rijkswaterstaat DCSM-FM)",
+      "description": "Gridded water level (sea surface height) forecasts, published with the surface currents source 'rws_dcsm' on the same grids and extracted by signalk-router-data scripts (https://github.com/marcelrv/signalk-router-data). Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference. Each file states its vertical datum. Source: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos), open data (CC0 1.0); processed by signalk-router-data, licensed CC-BY-4.0. Not an official Rijkswaterstaat product and not endorsed by Rijkswaterstaat or Deltares. Not for official navigation.",
+      "contributor": "Rijkswaterstaat / Deltares (DCSM-FM via NOOS Matroos)",
+      "url": "https://noos.matroos.rws.nl/",
+      "tags": [
+        "grib2",
+        "regional",
+        "gridded",
+        "forecast",
+        "rws",
+        "dcsm-fm",
+        "daily",
+        "europe",
+        "netherlands",
+        "water-level",
+        "model-datum"
+      ],
+      "region": {
+        "name": "Netherlands \u2014 Wadden Sea & Delta",
+        "bounding_box": {
+          "min_lat": 51.2,
+          "min_lon": 3.0,
+          "max_lat": 53.72,
+          "max_lon": 7.35
+        },
+        "boundary_geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  4.55,
+                  52.88
+                ],
+                [
+                  7.35,
+                  52.88
+                ],
+                [
+                  7.35,
+                  53.72
+                ],
+                [
+                  4.55,
+                  53.72
+                ],
+                [
+                  4.55,
+                  52.88
+                ]
+              ]
+            ],
+            [
+              [
+                [
+                  3.0,
+                  51.2
+                ],
+                [
+                  4.42,
+                  51.2
+                ],
+                [
+                  4.42,
+                  52.05
+                ],
+                [
+                  3.0,
+                  52.05
+                ],
+                [
+                  3.0,
+                  51.2
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      "update_check": {
+        "method": "expiry",
+        "max_age_hours": 12,
+        "last_checked": "2026-12-16T17:46:53Z"
+      },
+      "files": [
+        {
+          "region_id": "dcsm_wadden",
+          "name": "Dutch Wadden Sea (DCSM-FM) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  4.55,
+                  52.88
+                ],
+                [
+                  7.35,
+                  52.88
+                ],
+                [
+                  7.35,
+                  53.72
+                ],
+                [
+                  4.55,
+                  53.72
+                ],
+                [
+                  4.55,
+                  52.88
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/dcsm-currents-latest/dcsm_wadden_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "05",
+            "11",
+            "17",
+            "23"
+          ],
+          "currents_region_id": "dcsm_wadden",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        },
+        {
+          "region_id": "dcsm_delta",
+          "name": "Dutch Delta (DCSM-FM) (water level)",
+          "description": "Water level forecast on the same grid as the surface currents of this region. Model level, NOT chart datum: do not add it to charted depths or use it as a depth reference.",
+          "boundary_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  3.0,
+                  51.2
+                ],
+                [
+                  4.42,
+                  51.2
+                ],
+                [
+                  4.42,
+                  52.05
+                ],
+                [
+                  3.0,
+                  52.05
+                ],
+                [
+                  3.0,
+                  51.2
+                ]
+              ]
+            ]
+          },
+          "type": "forecast",
+          "url_template": "https://github.com/marcelrv/signalk-router-data/releases/download/dcsm-currents-latest/dcsm_delta_wl_native.grb2",
+          "forecast_hours": [
+            0
+          ],
+          "cycle_hours": [
+            "05",
+            "11",
+            "17",
+            "23"
+          ],
+          "currents_region_id": "dcsm_delta",
+          "vertical_datum": "model_native",
+          "datum_method": "raw"
+        }
+      ],
+      "vertical_datum": "model_native",
+      "datum_method": "raw"
+    },
+    {
       "id": "utcef_atc_bahamas_florida",
       "source": "fes2014",
       "type": "utcef",
@@ -11999,7 +12187,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12062,7 +12250,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12125,7 +12313,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12188,7 +12376,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12251,7 +12439,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12314,7 +12502,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12377,7 +12565,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12440,7 +12628,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12503,7 +12691,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12566,7 +12754,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12629,7 +12817,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12692,7 +12880,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12755,7 +12943,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12818,7 +13006,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12881,7 +13069,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -12944,7 +13132,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13007,7 +13195,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13070,7 +13258,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13133,7 +13321,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13196,7 +13384,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13259,7 +13447,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13322,7 +13510,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13385,7 +13573,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13448,7 +13636,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13511,7 +13699,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13577,7 +13765,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13640,7 +13828,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13703,7 +13891,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13770,7 +13958,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13833,7 +14021,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13899,7 +14087,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -13962,7 +14150,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14025,7 +14213,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14088,7 +14276,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14151,7 +14339,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14214,7 +14402,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14277,7 +14465,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14340,7 +14528,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14403,7 +14591,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14466,7 +14654,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14529,7 +14717,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14592,7 +14780,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14655,7 +14843,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14718,7 +14906,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14781,7 +14969,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14844,7 +15032,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14910,7 +15098,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -14976,7 +15164,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15041,7 +15229,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15106,7 +15294,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15171,7 +15359,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15236,7 +15424,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15301,7 +15489,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15366,7 +15554,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15429,7 +15617,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15492,7 +15680,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15555,7 +15743,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15618,7 +15806,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15681,7 +15869,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15744,7 +15932,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15807,7 +15995,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15870,7 +16058,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15933,7 +16121,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -15996,7 +16184,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16059,7 +16247,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16122,7 +16310,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16185,7 +16373,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16248,7 +16436,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16311,7 +16499,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16374,7 +16562,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16437,7 +16625,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16500,7 +16688,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16563,7 +16751,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16626,7 +16814,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16689,7 +16877,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16752,7 +16940,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16815,7 +17003,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16878,7 +17066,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -16941,7 +17129,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -17004,7 +17192,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
@@ -17067,7 +17255,7 @@
       },
       "update_check": {
         "method": "sha256",
-        "last_checked": "2026-12-16T04:16:37Z"
+        "last_checked": "2026-12-16T17:46:53Z"
       },
       "files": [
         {
