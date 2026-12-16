@@ -1,0 +1,87 @@
+name: Generate BSH Water Level GRIB2 Files
+
+# Water level only: the BSH surface currents are BSH's own files on the BSH FTP
+# (sources/bsh_currents.py links to them); this workflow never touches them.
+
+on:
+  schedule:
+    # Twice daily, for the HBM 00 and 12 UTC runs. The 06 UTC run reached the
+    # FTP up to +72 h about 4 h 50 min after its run time (seen Dec 2026), so
+    # these leave about 3 h of margin and end well before the next run starts
+    # rewriting the folder. An incomplete run is retried once after 15 min.
+    - cron: '20 8,20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bsh-waterlevel
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: |
+          pip install -q numpy netCDF4 eccodes
+
+      # continue-on-error: a region that fails must not block the upload of
+      # the regions that succeeded; the job is failed explicitly by the last
+      # step instead, so a missing region still turns CI red.
+      - name: Generate BSH water-level GRIB2 files
+        id: generate
+        continue-on-error: true
+        run: |
+          python scripts/tide-current/generate_bsh_waterlevel.py \
+            --output-dir ./bsh-wl
+          echo "---"
+          echo "GRIB2 files:"
+          ls -lh ./bsh-wl/
+
+      - name: Generate release notes
+        run: python scripts/tide-current/bsh_waterlevel_release_notes.py > /tmp/bsh_wl_notes.md
+
+      # Read the download counts before the upload replaces the files (a
+      # replaced asset restarts at 0). Never blocks the upload.
+      - name: Record download counts
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_download_stats.py bsh-waterlevel-latest
+
+      - name: Upload GRIB2 files to GitHub Release
+        if: ${{ hashFiles('bsh-wl/*.grb2') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Each file is uploaded under a temporary name and swapped in, so a
+          # failed upload never removes the live file. Exit 1 if any file failed.
+          python3 scripts/release_upload.py bsh-waterlevel-latest ./bsh-wl/*.grb2 \
+            --repo "${{ github.repository }}" \
+            --title "Water Level Forecasts — North Sea and Baltic Sea (BSH HBM)" \
+            --notes-file /tmp/bsh_wl_notes.md
+
+      - name: Update release notes
+        if: ${{ !cancelled() && hashFiles('bsh-wl/*.grb2') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit bsh-waterlevel-latest \
+            --repo "${{ github.repository }}" \
+            --title "Water Level Forecasts — North Sea and Baltic Sea (BSH HBM)" \
+            --notes-file /tmp/bsh_wl_notes.md
+
+      - name: Fail if any region failed to generate
+        if: steps.generate.outcome == 'failure'
+        run: |
+          echo "::error::Water level failed for one or more regions, or no usable HBM run was found (see the 'Generate BSH water-level GRIB2 files' step log). Regions that did generate were still uploaded."
+          exit 1

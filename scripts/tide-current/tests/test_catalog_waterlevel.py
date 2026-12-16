@@ -85,6 +85,8 @@ sys.path.insert(0, sys.argv[1])
 sys.path.insert(0, sys.argv[1] + "/sources")
 import datum_vocab, catalog_waterlevel, generate_index, source_type_labels
 import currents_release_notes, ofs_release_notes, generate_coverage_geojson
+import bsh_waterlevel_release_notes
+bsh_waterlevel_release_notes.notes()
 sizes = {}
 for name in sys.argv[2:]:
     buf = io.StringIO()

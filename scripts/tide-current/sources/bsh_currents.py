@@ -178,6 +178,65 @@ REGIONS = [
 ]
 
 
+# --- Water level (generate_bsh_waterlevel.py) ---------------------------------
+#
+# The BSH current files carry u/v only. The water level of the same model
+# (HBM) is published separately as NetCDF under HBM_BASE, in 6-hour chunks per
+# grid: `ku` (fine coastal grid, 30" x 50", the grid of every fine currents
+# region) and `noku` (3' x 5', the ku data put on the coarse grid; the grid of
+# `no` and `ba`). Plain `elev_no` is blank where the fine grid is nested
+# (German Bight), so it is not used. There is no Elbe grid: the four Elbe
+# regions have no water level. Nothing here changes the currents source above.
+HBM_BASE = "ftp://ftp.bsh.de/opmodel_cmodnoku/HBM/aktuelle_Vorhersage"
+# Our release with the water-level files only (the currents stay on the BSH FTP).
+WATERLEVEL_RELEASE_TAG = "bsh-waterlevel-latest"
+WATERLEVEL_RELEASE_BASE = ("https://github.com/marcelrv/signalk-router-data/releases/download/"
+                           + WATERLEVEL_RELEASE_TAG)
+
+# Baltic: practically tideless (wind surge and seiches). Median temporal std
+# live: 0.02-0.06 m over 6 h, 0.04-0.16 m over 72 h of a windy week, so the
+# 0.05 m default would fail correct data on a calm one. A frozen field has
+# std 0; 1 mm still catches it (same as cmems_bal).
+BALTIC_MIN_TIDAL_STD_M = 0.001
+
+_WL_COMMON = {
+    "vertical_datum": "model_native",
+    # A safety net: the noku water level has a few cells (36 of ~20400 for
+    # `no`, live) outside the currents mask; more than 10% refuses the file.
+    "clip_wl_to_currents": True,
+}
+
+# Wadden regions: the tidal flats fall dry, so at low water fewer currents
+# cells have a water level than the 0.9 default allows (the currents mask is
+# static, the HBM water level masks dry cells). Lowest share seen over 72 h of
+# the 2026-12-16 06Z run: inner German Bight 0.791, North Frisian Islands
+# 0.852, East Frisian Islands 0.923, German Bight 0.946 (all other regions
+# >= 0.972). The floors leave room for spring tides and offshore wind; a
+# broken (e.g. half-missing) field still fails.
+#
+# region_id -> water-level config. `hbm_grid` names the HBM grid the region's
+# currents grid is a window of. The keys after it are waterlevel_writer /
+# check_waterlevel options.
+WATERLEVEL_REGIONS = {
+    "north_sea": {**_WL_COMMON, "hbm_grid": "noku"},
+    "german_bight": {**_WL_COMMON, "hbm_grid": "ku", "min_wet_fraction": 0.85},
+    "inner_german_bight": {**_WL_COMMON, "hbm_grid": "ku", "min_wet_fraction": 0.65},
+    "north_frisian_islands": {**_WL_COMMON, "hbm_grid": "ku", "min_wet_fraction": 0.70},
+    "east_frisian_islands": {**_WL_COMMON, "hbm_grid": "ku", "min_wet_fraction": 0.80},
+    "baltic_sea": {**_WL_COMMON, "hbm_grid": "noku", "min_tidal_std_m": BALTIC_MIN_TIDAL_STD_M},
+    "western_baltic": {**_WL_COMMON, "hbm_grid": "ku", "min_tidal_std_m": BALTIC_MIN_TIDAL_STD_M},
+    "kiel_bight": {**_WL_COMMON, "hbm_grid": "ku", "min_tidal_std_m": BALTIC_MIN_TIDAL_STD_M},
+    "luebeck_bight": {**_WL_COMMON, "hbm_grid": "ku", "min_tidal_std_m": BALTIC_MIN_TIDAL_STD_M},
+    "ruegen": {**_WL_COMMON, "hbm_grid": "ku", "min_tidal_std_m": BALTIC_MIN_TIDAL_STD_M},
+    "the_sound": {**_WL_COMMON, "hbm_grid": "ku", "min_tidal_std_m": BALTIC_MIN_TIDAL_STD_M},
+    "the_belts": {**_WL_COMMON, "hbm_grid": "ku", "min_tidal_std_m": BALTIC_MIN_TIDAL_STD_M},
+    "elbe_outer": {**_WL_COMMON, "waterlevel": False},
+    "elbe_cuxhaven_brunsbuettel": {**_WL_COMMON, "waterlevel": False},
+    "elbe_brunsbuettel_pagensand": {**_WL_COMMON, "waterlevel": False},
+    "elbe_pagensand_hamburg": {**_WL_COMMON, "waterlevel": False},
+}
+
+
 def _polygon_from_bounds(b: dict) -> dict:
     return {
         "type": "Polygon",
