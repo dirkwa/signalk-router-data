@@ -39,17 +39,19 @@ jobs:
           sudo apt-get install -y -qq libproj-dev libgeos-dev
           pip install matplotlib cartopy shapely
 
-      # The index lists the LAT separation grids by URL and hash: until all
-      # of them are on the release (a push starts this workflow and the
-      # upload at the same time), it leaves the separations out.
-      - name: Withhold LAT separations not on the release yet
+      # The index lists the LAT separation grids by URL and hash, so it takes
+      # them in only once every listed grid is on the release (a push starts
+      # this workflow and the upload at the same time). Without the variable,
+      # as in a local run, they are left out.
+      - name: Check the LAT separation grids are released
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view datum-separation --repo "${{ github.repository }}" \
+          if gh release view datum-separation --repo "${{ github.repository }}" \
                  --json assets -q '.assets[].name' \
                | python3 scripts/tide-current/datum_separation.py; then
-            echo "LAT_SEPARATION_WITHHELD=1" >> "$GITHUB_ENV"
+            echo "LAT_SEPARATION_RELEASED=1" >> "$GITHUB_ENV"
+          else
             echo "::warning::LAT separation grids missing on the datum-separation release; the index leaves the separations out."
           fi
 

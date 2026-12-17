@@ -13,8 +13,9 @@ sources/lat_separation.py) and the `datum_conversions` of each water-level
 file that has a grid (used by catalog_waterlevel.py), so both always name
 the same grids. A grid's file name carries its hash, so a rebuilt grid never
 replaces what an older index lists. The index workflow leaves the
-separations out while the release lacks a listed grid (WITHHELD_ENV, set
-from this module's `missing`).
+separations in only once it has seen every listed grid on the release
+(RELEASED_ENV, set from this module's `missing`); any other run leaves them
+out.
 
 Stdlib only, no network: the collectors and generate_index.py run without
 numpy.
@@ -27,9 +28,10 @@ import sys
 # Off: neither the separation source nor the water-level files' pointers to
 # it reach the catalog (a pointer to a missing source drops its water level).
 PUBLISH_TO_CATALOG = True
-# Set to "1" by the index workflow while the release lacks a listed grid, so
-# the index never lists a grid that cannot be downloaded.
-WITHHELD_ENV = "LAT_SEPARATION_WITHHELD"
+# Set to "1" by the index workflow once it has seen every listed grid on the
+# release. Without it (a local run, a failed check) the separations stay out,
+# so no index lists a grid that cannot be downloaded.
+RELEASED_ENV = "LAT_SEPARATION_RELEASED"
 SOURCE_ID = "lat_separation"
 RELEASE_TAG = "datum-separation"
 RELEASE_BASE = f"https://github.com/marcelrv/signalk-router-data/releases/download/{RELEASE_TAG}"
@@ -45,7 +47,7 @@ _CMEMS_DOI = {
 
 
 def published() -> bool:
-    return PUBLISH_TO_CATALOG and os.environ.get(WITHHELD_ENV) != "1"
+    return PUBLISH_TO_CATALOG and os.environ.get(RELEASED_ENV) == "1"
 
 
 def missing(released_names, manifest: dict | None = None) -> list:

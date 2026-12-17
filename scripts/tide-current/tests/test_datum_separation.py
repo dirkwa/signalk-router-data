@@ -130,8 +130,12 @@ def test_publish_off_drops_source_and_pointers_together(capsys, monkeypatch):
     assert gi.check_cross_source([cur, wl]) == ([cur, wl], [])
 
 
-def test_withheld_drops_source_and_pointers_together(capsys, monkeypatch):
-    monkeypatch.setenv(ds.WITHHELD_ENV, "1")
+@pytest.mark.parametrize("released", [None, "0"])
+def test_unreleased_drops_source_and_pointers_together(released, capsys, monkeypatch):
+    if released is None:
+        monkeypatch.delenv(ds.RELEASED_ENV, raising=False)
+    else:
+        monkeypatch.setenv(ds.RELEASED_ENV, released)
     assert collector_output("lat_separation", capsys) == []
     _, wl = collector_output("cmems_ibi", capsys)
     assert all("datum_conversions" not in f for f in wl["files"])
