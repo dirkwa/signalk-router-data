@@ -129,10 +129,13 @@ def version_problems(m, prefixes):
     return problems
 
 
-def check_versions():
-    """Problems of every CMEMS MDT pin against the datasets CMEMS lists now."""
+def check_versions(source_ids=None):
+    """Problems of the CMEMS MDT pins of `source_ids` (default: all) against the
+    datasets CMEMS lists now."""
     problems = []
     for source_id, m in CMEMS_MDT.items():
+        if source_ids is not None and source_id not in source_ids:
+            continue
         url = f"{_CMEMS_BUCKETS}/{m['bucket']}/?prefix=native/{m['product']}/&delimiter=/"
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -326,7 +329,8 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     only = set(args.regions.split(",")) if args.regions else None
 
-    problems = check_versions()
+    todo = list(regions_to_do(only))
+    problems = check_versions({source_id for _, source_id, mdt_url, _, _ in todo if mdt_url})
     for p in problems:
         print(f"  {p}", file=sys.stderr)
     if problems:
@@ -338,7 +342,7 @@ def main():
     entries, failed = [], []
     with tempfile.TemporaryDirectory() as work_dir:
         mdt_cache = {}
-        for module, source_id, mdt_url, rid, r in regions_to_do(only):
+        for module, source_id, mdt_url, rid, r in todo:
             try:
                 entries.append(build_region(module, source_id, mdt_url, rid, r, surface,
                                             args.output_dir, work_dir, mdt_cache))

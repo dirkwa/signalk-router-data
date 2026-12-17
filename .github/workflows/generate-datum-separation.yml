@@ -68,8 +68,10 @@ jobs:
       # A grid's name carries its hash, so a name already on the release
       # holds the same bytes: only new names are uploaded, and a live grid
       # an index lists is never touched.
+      # Only main's list reaches the index, so only main's grids are released;
+      # a manual run on another branch is a dry run.
       - name: Upload new grids to GitHub Release
-        if: ${{ env.PUBLISH == 'true' }}
+        if: ${{ env.PUBLISH == 'true' && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
