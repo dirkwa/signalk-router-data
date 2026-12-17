@@ -11,7 +11,10 @@ RELEASE_TAG; MANIFEST, committed beside this file, lists them with their
 hashes. From it this module builds the separation source (printed by
 sources/lat_separation.py) and the `datum_conversions` of each water-level
 file that has a grid (used by catalog_waterlevel.py), so both always name
-the same grids.
+the same grids. A grid's file name carries its hash, so a rebuilt grid never
+replaces what an older index lists. The index workflow leaves the
+separations out while the release lacks a listed grid (WITHHELD_ENV, set
+from this module's `missing`).
 
 Stdlib only, no network: the collectors and generate_index.py run without
 numpy.
@@ -19,10 +22,14 @@ numpy.
 
 import json
 import os
+import sys
 
 # Off: neither the separation source nor the water-level files' pointers to
 # it reach the catalog (a pointer to a missing source drops its water level).
 PUBLISH_TO_CATALOG = True
+# Set to "1" by the index workflow while the release lacks a listed grid, so
+# the index never lists a grid that cannot be downloaded.
+WITHHELD_ENV = "LAT_SEPARATION_WITHHELD"
 SOURCE_ID = "lat_separation"
 RELEASE_TAG = "datum-separation"
 RELEASE_BASE = f"https://github.com/marcelrv/signalk-router-data/releases/download/{RELEASE_TAG}"
@@ -35,6 +42,16 @@ _CMEMS_DOI = {
     "cmems_nws": "https://doi.org/10.48670/moi-00054",
     "cmems_med": "https://doi.org/10.48670/mds-00359",
 }
+
+
+def published() -> bool:
+    return PUBLISH_TO_CATALOG and os.environ.get(WITHHELD_ENV) != "1"
+
+
+def missing(released_names, manifest: dict | None = None) -> list:
+    """Listed grids that are not among the release's asset names."""
+    names = set(released_names)
+    return [g["filename"] for g in (manifest or load())["grids"] if g["filename"] not in names]
 
 
 def load(path: str | None = None) -> dict:
@@ -50,7 +67,7 @@ def conversions_for(currents_source_id: str, rid: str, vertical_datum: str,
                     manifest: dict | None = None) -> list:
     """`datum_conversions` of the water-level file of region `rid` (of the currents
     source `currents_source_id`) on `vertical_datum`."""
-    if not PUBLISH_TO_CATALOG:
+    if not published():
         return []
     grids = (manifest or load())["grids"]
     return [{"to_datum": g["to_datum"], "source_id": SOURCE_ID, "region_id": rid}
@@ -116,3 +133,12 @@ def source(manifest: dict | None = None) -> dict | None:
         "update_check": {"method": "sha256", "last_checked": ""},
         "files": files,
     }
+
+
+if __name__ == "__main__":
+    # The release's asset names, one per line, on stdin: lists the grids
+    # still missing there and exits 1 if there are any.
+    gone = missing(line.strip() for line in sys.stdin)
+    for name in gone:
+        print(name)
+    sys.exit(1 if gone else 0)

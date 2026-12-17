@@ -10,6 +10,10 @@ on:
       - 'regions/**/*.utcef'
   schedule:
     - cron: '0 6 * * 0'   # weekly Sunday 06:00 UTC
+  # Picks up LAT separation grids once their release upload has run.
+  workflow_run:
+    workflows: ['Generate LAT Datum Separation Grids']
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +38,20 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libproj-dev libgeos-dev
           pip install matplotlib cartopy shapely
+
+      # The index lists the LAT separation grids by URL and hash: until all
+      # of them are on the release (a push starts this workflow and the
+      # upload at the same time), it leaves the separations out.
+      - name: Withhold LAT separations not on the release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view datum-separation --repo "${{ github.repository }}" \
+                 --json assets -q '.assets[].name' \
+               | python3 scripts/tide-current/datum_separation.py; then
+            echo "LAT_SEPARATION_WITHHELD=1" >> "$GITHUB_ENV"
+            echo "::warning::LAT separation grids missing on the datum-separation release; the index leaves the separations out."
+          fi
 
       - name: Generate tide-current-index.json
         run: python scripts/tide-current/generate_index.py --output-dir .

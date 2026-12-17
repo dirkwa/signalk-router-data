@@ -18,7 +18,7 @@ the region's water-level file that turns its level into a level above LAT:
 The grid is read from the region's published water-level file, so the two
 agree node for node. A grid is written only where both parts have a value at
 nearly every wet node of that file (MIN_COVERAGE). Each run writes
-`<rid>_sep_<from tag>_lat.grb2` and `datum_separation.json`, the list of
+`<rid>_sep_<from tag>_lat_<hash>.grb2` and `datum_separation.json`, the list of
 grids with their hashes. A copy of that list is committed beside this script:
 datum_separation.py builds the catalog source and the water-level files'
 `datum_conversions` from it. The same inputs give the same bytes, so a
@@ -35,6 +35,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import traceback
@@ -60,6 +61,7 @@ from grib2_writer import (  # noqa: E402
 )
 
 MANIFEST_NAME = "datum_separation.json"
+HASH_CHARS = 12
 DEFAULT_SURFACE = os.path.join(HERE, "..", "..", "datums", "msl-lat.gz")
 TO_DATUM = "lat"
 DATUM_METHOD = "tide_model_grid"
@@ -88,8 +90,10 @@ SOURCES = [
 ]
 
 
-def sep_filename(rid, from_datum):
-    return f"{rid}_sep_{DATUM_TAGS[from_datum]}_{DATUM_TAGS[TO_DATUM]}.grb2"
+def sep_filename(rid, from_datum, sha256):
+    """The grid's file name carries its hash, so a rebuilt grid is a new file and
+    an index that lists the old one can still download what it lists."""
+    return f"{rid}_sep_{DATUM_TAGS[from_datum]}_{DATUM_TAGS[TO_DATUM]}_{sha256[:HASH_CHARS]}.grb2"
 
 
 def download(url, path):
@@ -215,11 +219,13 @@ def build_region(module, source_id, mdt_url, rid, r, surface, out_dir, work_dir,
         raise ValueError(f"separation known at {covered} of {n_wet} wet cells "
                          f"(needs {100 * MIN_COVERAGE:.0f}%)")
 
-    name = sep_filename(rid, datum)
-    path = os.path.join(out_dir, name)
-    valid = write_grid(path, grid, sep)
-    with open(path, "rb") as f:
+    tmp = os.path.join(work_dir, f"{rid}.grb2")
+    valid = write_grid(tmp, grid, sep)
+    with open(tmp, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
+    name = sep_filename(rid, datum, sha)
+    path = os.path.join(out_dir, name)
+    shutil.move(tmp, path)
     print(f"  {rid}: {name}, {covered}/{n_wet} wet cells, separation "
           f"{np.nanmin(sep[valid & wet]):.2f}..{np.nanmax(sep[valid & wet]):.2f} m", file=sys.stderr)
     return {
@@ -241,13 +247,16 @@ def compare(manifest, committed_path):
     """Differences between a rebuilt manifest and the committed one."""
     with open(committed_path) as f:
         committed = json.load(f)
-    old = {g["filename"]: g for g in committed.get("grids", [])}
-    new = {g["filename"]: g for g in manifest["grids"]}
-    diffs = [f"{name}: not in {committed_path}" for name in sorted(new.keys() - old.keys())]
-    diffs += [f"{name}: listed in {committed_path} but not rebuilt"
-              for name in sorted(old.keys() - new.keys())]
-    diffs += [f"{name}: rebuilt with sha256 {new[name]['sha256']}, listed with {old[name]['sha256']}"
-              for name in sorted(new.keys() & old.keys()) if new[name] != old[name]]
+
+    def by_grid(grids):
+        return {f"{g['region_id']} from {g['from_datum']}": g for g in grids}
+
+    old, new = by_grid(committed.get("grids", [])), by_grid(manifest["grids"])
+    diffs = [f"{key}: not in {committed_path}" for key in sorted(new.keys() - old.keys())]
+    diffs += [f"{key}: listed in {committed_path} but not rebuilt"
+              for key in sorted(old.keys() - new.keys())]
+    diffs += [f"{key}: rebuilt as {new[key]['filename']}, listed as {old[key]['filename']}"
+              for key in sorted(new.keys() & old.keys()) if new[key] != old[key]]
     if committed.get("surface_attribution") != manifest["surface_attribution"]:
         diffs.append("surface_attribution differs")
     return diffs

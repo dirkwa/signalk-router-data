@@ -18,7 +18,7 @@ import datum_separation  # noqa: E402
 
 
 def main() -> None:
-    src = datum_separation.source() if datum_separation.PUBLISH_TO_CATALOG else None
+    src = datum_separation.source() if datum_separation.published() else None
     json.dump([src] if src else [], sys.stdout, indent=2)
     print()
 

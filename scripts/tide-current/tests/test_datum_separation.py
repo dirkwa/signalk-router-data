@@ -47,7 +47,8 @@ def test_committed_grids_are_well_formed():
     assert len(keys) == len(set(keys))
     for g in grids:
         assert g["to_datum"] == "lat" and g["datum_method"] == "tide_model_grid"
-        assert g["filename"] == f"{g['region_id']}_sep_{DATUM_TAGS[g['from_datum']]}_lat.grb2"
+        assert g["filename"] == (f"{g['region_id']}_sep_{DATUM_TAGS[g['from_datum']]}_lat_"
+                                 f"{g['sha256'][:12]}.grb2")
         assert re.fullmatch(r"[0-9a-f]{64}", g["sha256"]) and g["size_bytes"] > 0
         b = g["bounds"]
         assert -90 <= b["min_lat"] < b["max_lat"] <= 90 and -180 <= b["min_lon"] < b["max_lon"] <= 180
@@ -127,6 +128,20 @@ def test_publish_off_drops_source_and_pointers_together(capsys, monkeypatch):
     cur, wl = collector_output("cmems_ibi", capsys)
     assert all("datum_conversions" not in f for f in wl["files"])
     assert gi.check_cross_source([cur, wl]) == ([cur, wl], [])
+
+
+def test_withheld_drops_source_and_pointers_together(capsys, monkeypatch):
+    monkeypatch.setenv(ds.WITHHELD_ENV, "1")
+    assert collector_output("lat_separation", capsys) == []
+    _, wl = collector_output("cmems_ibi", capsys)
+    assert all("datum_conversions" not in f for f in wl["files"])
+
+
+def test_missing_names_the_grids_not_released():
+    names = [g["filename"] for g in manifest()["grids"]]
+    assert ds.missing(names) == []
+    assert ds.missing(names[1:] + ["other.grb2"]) == names[:1]
+    assert ds.missing([]) == names
 
 
 # --- the MSL-LAT surface -----------------------------------------------------------
@@ -231,13 +246,14 @@ def test_compare_names_every_difference(tmp_path):
     pytest.importorskip("eccodes")
     pytest.importorskip("xarray")
     import generate_datum_separation as gds
-    old = {"surface_attribution": "A", "grids": [
-        {"filename": "a", "sha256": "1"}, {"filename": "b", "sha256": "2"}]}
-    new = {"surface_attribution": "A", "grids": [
-        {"filename": "a", "sha256": "9"}, {"filename": "c", "sha256": "3"}]}
+
+    def grid(rid, sha):
+        return {"region_id": rid, "from_datum": "msl", "filename": f"{rid}_{sha}", "sha256": sha}
+
+    old = {"surface_attribution": "A", "grids": [grid("a", "1"), grid("b", "2")]}
+    new = {"surface_attribution": "A", "grids": [grid("a", "9"), grid("c", "3")]}
     p = tmp_path / "m.json"
     p.write_text(json.dumps(old))
     diffs = gds.compare(new, str(p))
-    assert len(diffs) == 3 and any(d.startswith("c:") for d in diffs) and \
-        any(d.startswith("b:") for d in diffs) and any(d.startswith("a:") for d in diffs)
+    assert len(diffs) == 3 and {d.split(" ")[0] for d in diffs} == {"a", "b", "c"}
     assert gds.compare(old, str(p)) == []
