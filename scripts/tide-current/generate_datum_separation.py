@@ -50,7 +50,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "sources"))
 
 import cmems_ibi  # noqa: E402
-import cmems_med  # noqa: E402
 import cmems_nws  # noqa: E402
 import msl_lat_surface  # noqa: E402
 import noaa_stofs  # noqa: E402
@@ -88,9 +87,6 @@ CMEMS_MDT = {
     "cmems_nws": {"bucket": "mdl-native-13", "product": "NWSHELF_ANALYSISFORECAST_PHY_004_013",
                   "static": "cmems_mod_nws_phy_anfc_1.5km_static", "version": "202511",
                   "file": "NWS-MFC_004_013_mdt.nc", "water_level": cmems_nws.WL_DATASET_ID},
-    "cmems_med": {"bucket": "mdl-native-12", "product": "MEDSEA_ANALYSISFORECAST_PHY_006_013",
-                  "static": "cmems_mod_med_phy_anfc_4.2km_static", "version": "202611",
-                  "file": "MED-MFC_006_013_mdt.nc", "water_level": cmems_med.WL_DATASET_ID},
 }
 
 
@@ -105,7 +101,6 @@ def mdt_url(m):
 SOURCES = [
     (cmems_ibi, "cmems_ibi", mdt_url(CMEMS_MDT["cmems_ibi"])),
     (cmems_nws, "cmems_nws", mdt_url(CMEMS_MDT["cmems_nws"])),
-    (cmems_med, "cmems_med", mdt_url(CMEMS_MDT["cmems_med"])),
     (noaa_stofs, "noaa_stofs", None),
 ]
 

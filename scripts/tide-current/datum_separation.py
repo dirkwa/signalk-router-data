@@ -42,7 +42,6 @@ MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datum_separ
 _CMEMS_DOI = {
     "cmems_ibi": "https://doi.org/10.48670/moi-00027",
     "cmems_nws": "https://doi.org/10.48670/moi-00054",
-    "cmems_med": "https://doi.org/10.48670/mds-00359",
 }
 
 

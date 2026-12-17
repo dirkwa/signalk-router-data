@@ -26,7 +26,7 @@ if SOURCES_DIR not in sys.path:
 SURFACE = os.path.abspath(os.path.join(TC, "..", "..", "datums", "msl-lat.gz"))
 # Collectors whose water levels have a separation grid for every region.
 WITH_GRIDS = {"cmems_ibi": "model_native", "cmems_nws": "model_native",
-              "cmems_med": "model_native", "noaa_stofs": "msl"}
+              "noaa_stofs": "msl"}
 
 
 def collector_output(name, capsys):

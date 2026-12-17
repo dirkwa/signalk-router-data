@@ -353,5 +353,5 @@ entry's `to_datum` differs from the file's datum; no two entries of one file hav
 `to_datum`. A consumer converts only through an advertised separation, and only while the two
 files' grids are the same (first grid point, increments, `Ni`, `Nj`); a grid that no longer
 matches the water-level file is ignored. The index publishes one
-separation source, `lat_separation`: grids to `lat` for the CMEMS IBI, NWS and MED regions (from
+separation source, `lat_separation`: grids to `lat` for the CMEMS IBI and NWS regions (from
 `model_native`) and the STOFS regions (from `msl`).
