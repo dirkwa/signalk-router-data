@@ -298,10 +298,13 @@ def build_region(module, source_id, mdt_url, rid, r, surface, out_dir, work_dir,
     }
 
 
-def compare(manifest, committed_path):
-    """Differences between a rebuilt manifest and the committed one."""
+def compare(manifest, committed_path, only=None):
+    """Differences between a rebuilt manifest and the committed one, for the
+    regions in `only` (default: all)."""
     with open(committed_path) as f:
         committed = json.load(f)
+    if only:
+        committed["grids"] = [g for g in committed.get("grids", []) if g["region_id"] in only]
 
     def by_grid(grids):
         return {f"{g['region_id']} from {g['from_datum']}": g for g in grids}
@@ -366,7 +369,7 @@ def main():
     if failed:
         sys.exit(2)
     if args.check:
-        diffs = compare(manifest, args.check)
+        diffs = compare(manifest, args.check, only)
         for d in diffs:
             print(f"  {d}", file=sys.stderr)
         if diffs:

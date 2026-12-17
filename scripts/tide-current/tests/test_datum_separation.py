@@ -261,6 +261,8 @@ def test_compare_names_every_difference(tmp_path):
     diffs = gds.compare(new, str(p))
     assert len(diffs) == 3 and {d.split(" ")[0] for d in diffs} == {"a", "b", "c"}
     assert gds.compare(old, str(p)) == []
+    # a build of some regions is compared with their grids only
+    assert gds.compare({"surface_attribution": "A", "grids": [grid("a", "1")]}, str(p), {"a"}) == []
 
 
 def test_version_problems_need_the_same_version_everywhere():

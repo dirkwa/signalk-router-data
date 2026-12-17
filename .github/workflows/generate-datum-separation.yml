@@ -35,10 +35,14 @@ env:
 
 jobs:
   generate:
+    # Only main's list reaches the index, so only main builds and releases.
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:
@@ -68,10 +72,8 @@ jobs:
       # A grid's name carries its hash, so a name already on the release
       # holds the same bytes: only new names are uploaded, and a live grid
       # an index lists is never touched.
-      # Only main's list reaches the index, so only main's grids are released;
-      # a manual run on another branch is a dry run.
       - name: Upload new grids to GitHub Release
-        if: ${{ env.PUBLISH == 'true' && github.ref == 'refs/heads/main' }}
+        if: ${{ env.PUBLISH == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
