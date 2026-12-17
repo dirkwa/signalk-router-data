@@ -374,8 +374,14 @@ def main():
         for d in diffs:
             print(f"  {d}", file=sys.stderr)
         if diffs:
-            print(f"The rebuilt grids differ from {args.check}: replace it with "
-                  f"{os.path.join(args.output_dir, MANIFEST_NAME)} in a commit.", file=sys.stderr)
+            built = os.path.join(args.output_dir, MANIFEST_NAME)
+            if only:
+                print(f"The rebuilt grids differ from {args.check}: merge the entries of the "
+                      f"selected regions from {built} into it, or run a full rebuild and "
+                      f"replace it.", file=sys.stderr)
+            else:
+                print(f"The rebuilt grids differ from {args.check}: replace it with "
+                      f"{built} in a commit.", file=sys.stderr)
             sys.exit(3)
 
 
