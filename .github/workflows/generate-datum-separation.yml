@@ -73,8 +73,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view datum-separation --repo "${{ github.repository }}" \
-            --json assets -q '.assets[].name' > /tmp/released.txt || : > /tmp/released.txt
+          # Only a release that does not exist yet counts as empty; any
+          # other failure stops the run rather than re-upload live names.
+          if ! gh release view datum-separation --repo "${{ github.repository }}" \
+                 --json assets -q '.assets[].name' > /tmp/released.txt 2> /tmp/release.err; then
+            if grep -qi "release not found" /tmp/release.err; then
+              : > /tmp/released.txt
+            else
+              cat /tmp/release.err >&2
+              exit 1
+            fi
+          fi
           new=()
           for f in ./datum-separation/*.grb2; do
             grep -qxF "$(basename "$f")" /tmp/released.txt || new+=("$f")
