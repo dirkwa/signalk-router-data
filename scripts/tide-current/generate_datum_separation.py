@@ -35,6 +35,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -75,19 +76,70 @@ SEP_BITS_PER_VALUE = 12
 REFERENCE_DATE = 20260101
 USER_AGENT = "signalk-router-data (https://github.com/marcelrv/signalk-router-data)"
 
-_CMEMS_STATIC = "https://s3.waw3-1.cloudferro.com"
+_CMEMS_BUCKETS = "https://s3.waw3-1.cloudferro.com"
+# The mean dynamic topography in each CMEMS model's static files, pinned to a
+# dataset version (`<dataset>_<version>/` in the public native bucket). The
+# water level's own dataset must be on that same version: check_versions()
+# fails a run once CMEMS publishes a newer one of either.
+CMEMS_MDT = {
+    "cmems_ibi": {"bucket": "mdl-native-10", "product": "IBI_ANALYSISFORECAST_PHY_005_001",
+                  "static": "cmems_mod_ibi_phy_anfc_0.027deg-3D_static", "version": "202411",
+                  "file": "IBI-MFC_005_001_mdt.nc", "water_level": cmems_ibi.DATASET_ID},
+    "cmems_nws": {"bucket": "mdl-native-13", "product": "NWSHELF_ANALYSISFORECAST_PHY_004_013",
+                  "static": "cmems_mod_nws_phy_anfc_1.5km_static", "version": "202511",
+                  "file": "NWS-MFC_004_013_mdt.nc", "water_level": cmems_nws.WL_DATASET_ID},
+    "cmems_med": {"bucket": "mdl-native-12", "product": "MEDSEA_ANALYSISFORECAST_PHY_006_013",
+                  "static": "cmems_mod_med_phy_anfc_4.2km_static", "version": "202611",
+                  "file": "MED-MFC_006_013_mdt.nc", "water_level": cmems_med.WL_DATASET_ID},
+}
+
+
+def mdt_url(m):
+    return (f"{_CMEMS_BUCKETS}/{m['bucket']}/native/{m['product']}/"
+            f"{m['static']}_{m['version']}/{m['file']}")
+
+
 # (Collector module, its currents source id, URL of the mean dynamic topography
 # in its model's static files; None: its water level is already about mean
 # sea level).
 SOURCES = [
-    (cmems_ibi, "cmems_ibi", f"{_CMEMS_STATIC}/mdl-native-10/native/IBI_ANALYSISFORECAST_PHY_005_001/"
-                "cmems_mod_ibi_phy_anfc_0.027deg-3D_static_202411/IBI-MFC_005_001_mdt.nc"),
-    (cmems_nws, "cmems_nws", f"{_CMEMS_STATIC}/mdl-native-13/native/NWSHELF_ANALYSISFORECAST_PHY_004_013/"
-                "cmems_mod_nws_phy_anfc_1.5km_static_202511/NWS-MFC_004_013_mdt.nc"),
-    (cmems_med, "cmems_med", f"{_CMEMS_STATIC}/mdl-native-12/native/MEDSEA_ANALYSISFORECAST_PHY_006_013/"
-                "cmems_mod_med_phy_anfc_4.2km_static_202611/MED-MFC_006_013_mdt.nc"),
+    (cmems_ibi, "cmems_ibi", mdt_url(CMEMS_MDT["cmems_ibi"])),
+    (cmems_nws, "cmems_nws", mdt_url(CMEMS_MDT["cmems_nws"])),
+    (cmems_med, "cmems_med", mdt_url(CMEMS_MDT["cmems_med"])),
     (noaa_stofs, "noaa_stofs", None),
 ]
+
+
+def version_problems(m, prefixes):
+    """Why the pinned MDT may not match the water level, from the bucket's
+    `native/<product>/<dataset>_<version>/` prefixes; empty when it does."""
+    versions = {}
+    for p in prefixes:
+        name = p.rstrip("/").rsplit("/", 1)[-1]
+        dataset, _, version = name.rpartition("_")
+        if version.isdigit():
+            versions.setdefault(dataset, []).append(version)
+    problems = []
+    newest_static = max(versions.get(m["static"], []), default=None)
+    if newest_static != m["version"]:
+        problems.append(f"{m['static']}: pinned {m['version']}, newest {newest_static}")
+    newest_wl = max(versions.get(m["water_level"], []), default=None)
+    if newest_wl != m["version"]:
+        problems.append(f"{m['water_level']}: newest {newest_wl}, MDT pinned to {m['version']}")
+    return problems
+
+
+def check_versions():
+    """Problems of every CMEMS MDT pin against the datasets CMEMS lists now."""
+    problems = []
+    for source_id, m in CMEMS_MDT.items():
+        url = f"{_CMEMS_BUCKETS}/{m['bucket']}/?prefix=native/{m['product']}/&delimiter=/"
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            listing = resp.read().decode()
+        prefixes = re.findall(r"<Prefix>([^<]*)</Prefix>", listing)
+        problems += [f"{source_id}: {p}" for p in version_problems(m, prefixes)]
+    return problems
 
 
 def sep_filename(rid, from_datum, sha256):
@@ -273,6 +325,14 @@ def main():
     args = parser.parse_args()
     os.makedirs(args.output_dir, exist_ok=True)
     only = set(args.regions.split(",")) if args.regions else None
+
+    problems = check_versions()
+    for p in problems:
+        print(f"  {p}", file=sys.stderr)
+    if problems:
+        print("A CMEMS dataset has a newer version than its pinned MDT: check the MDT and "
+              "update CMEMS_MDT.", file=sys.stderr)
+        sys.exit(4)
 
     header, surface = msl_lat_surface.read(args.surface)
     entries, failed = [], []

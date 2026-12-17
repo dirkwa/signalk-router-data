@@ -261,3 +261,21 @@ def test_compare_names_every_difference(tmp_path):
     diffs = gds.compare(new, str(p))
     assert len(diffs) == 3 and {d.split(" ")[0] for d in diffs} == {"a", "b", "c"}
     assert gds.compare(old, str(p)) == []
+
+
+def test_version_problems_need_the_same_version_everywhere():
+    pytest.importorskip("numpy")
+    pytest.importorskip("eccodes")
+    pytest.importorskip("xarray")
+    import generate_datum_separation as gds
+    m = {"static": "x_static", "version": "202511", "water_level": "x-ssh_2D_PT1H-m"}
+
+    def listing(*names):
+        return [f"native/P/{n}/" for n in names]
+
+    ok = listing("x_static_202311", "x_static_202511", "x-ssh_2D_PT1H-m_202511", "other_202611")
+    assert gds.version_problems(m, ok) == []
+    assert len(gds.version_problems(m, ok + listing("x_static_202611"))) == 1
+    assert len(gds.version_problems(m, ok + listing("x-ssh_2D_PT1H-m_202611"))) == 1
+    assert len(gds.version_problems(m, listing("x_static_202511"))) == 1
+    assert all(gds.mdt_url(c).endswith(c["file"]) for c in gds.CMEMS_MDT.values())
