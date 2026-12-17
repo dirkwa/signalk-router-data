@@ -121,10 +121,12 @@ def test_no_source_without_grids(tmp_path, capsys, monkeypatch):
     assert collector_output("lat_separation", capsys) == []
 
 
-def test_collector_publish_off(capsys, monkeypatch):
-    import lat_separation
-    monkeypatch.setattr(lat_separation, "PUBLISH_TO_CATALOG", False)
+def test_publish_off_drops_source_and_pointers_together(capsys, monkeypatch):
+    monkeypatch.setattr(ds, "PUBLISH_TO_CATALOG", False)
     assert collector_output("lat_separation", capsys) == []
+    cur, wl = collector_output("cmems_ibi", capsys)
+    assert all("datum_conversions" not in f for f in wl["files"])
+    assert gi.check_cross_source([cur, wl]) == ([cur, wl], [])
 
 
 # --- the MSL-LAT surface -----------------------------------------------------------
@@ -140,6 +142,19 @@ def test_surface_values(lat, lon, expected):
     _, grids = msl_lat_surface.read(SURFACE)
     got = msl_lat_surface.separation(grids, np.array([lat]), np.array([lon]))[0]
     assert got == pytest.approx(expected, abs=0.05)
+
+
+def test_fallback_takes_the_nearest_corner_of_the_whole_window():
+    np = pytest.importorskip("numpy")
+    import msl_lat_surface
+    grid = {"lat0": 0.0, "lon0": 0.0, "di": 1.0, "dj": 1.0, "ni": 10, "nj": 10}
+    values = np.full((10, 10), np.nan)
+    # query at x=4.9, y=4.0, its corners empty: (3, 6) in the inner ring is
+    # 2.76 cells away, (7, 4) in the outer ring only 2.1
+    values[6, 3] = 1.0
+    values[4, 7] = 2.0
+    got = msl_lat_surface._sample_grid(grid, values, np.array([4.0]), np.array([4.9]))
+    assert got[0] == 2.0
 
 
 def test_surface_has_no_value_inland():

@@ -20,6 +20,9 @@ numpy.
 import json
 import os
 
+# Off: neither the separation source nor the water-level files' pointers to
+# it reach the catalog (a pointer to a missing source drops its water level).
+PUBLISH_TO_CATALOG = True
 SOURCE_ID = "lat_separation"
 RELEASE_TAG = "datum-separation"
 RELEASE_BASE = f"https://github.com/marcelrv/signalk-router-data/releases/download/{RELEASE_TAG}"
@@ -47,6 +50,8 @@ def conversions_for(currents_source_id: str, rid: str, vertical_datum: str,
                     manifest: dict | None = None) -> list:
     """`datum_conversions` of the water-level file of region `rid` (of the currents
     source `currents_source_id`) on `vertical_datum`."""
+    if not PUBLISH_TO_CATALOG:
+        return []
     grids = (manifest or load())["grids"]
     return [{"to_datum": g["to_datum"], "source_id": SOURCE_ID, "region_id": rid}
             for g in grids if g["currents_source_id"] == currents_source_id

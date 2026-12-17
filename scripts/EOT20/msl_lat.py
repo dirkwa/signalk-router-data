@@ -208,18 +208,15 @@ def sample(lon, lat, grid, qlat, qlon):
         if w > 0:
             out[k] = s / w
             continue
-        for r in (1, 2):
-            best, bd = np.nan, np.inf
-            for b in range(-r, r + 2):
-                for a in range(-r, r + 2):
-                    if 0 <= j0 + b < nj:
-                        v = grid[j0 + b, (i0 + a) % ni]
-                        d = (i0 + a - x[k]) ** 2 + (j0 + b - y[k]) ** 2
-                        if not np.isnan(v) and d < bd:
-                            best, bd = v, d
-            if not np.isnan(best):
-                out[k] = best
-                break
+        best, bd = np.nan, np.inf
+        for b in range(-2, 4):
+            for a in range(-2, 4):
+                if 0 <= j0 + b < nj:
+                    v = grid[j0 + b, (i0 + a) % ni]
+                    d = (i0 + a - x[k]) ** 2 + (j0 + b - y[k]) ** 2
+                    if not np.isnan(v) and d < bd:
+                        best, bd = v, d
+        out[k] = best
     return out
 
 

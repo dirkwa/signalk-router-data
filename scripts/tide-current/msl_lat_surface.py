@@ -80,14 +80,12 @@ def _sample_grid(grid, values, lat, lon):
     with np.errstate(invalid="ignore"):
         result = np.where(weight > 0, total / np.where(weight > 0, weight, 1), np.nan)
 
-    for r in range(1, SEARCH_CELLS + 1):
-        todo = np.isnan(result)
-        if not todo.any():
-            break
+    todo = np.isnan(result)
+    if todo.any():
         best = np.full(lat.shape, np.nan)
         best_d = np.full(lat.shape, np.inf)
-        for dj in range(-r, r + 2):
-            for di in range(-r, r + 2):
+        for dj in range(-SEARCH_CELLS, SEARCH_CELLS + 2):
+            for di in range(-SEARCH_CELLS, SEARCH_CELLS + 2):
                 v = at(i0 + di, j0 + dj)
                 d = (i0 + di - x) ** 2 + (j0 + dj - y) ** 2
                 better = todo & np.isfinite(v) & (d < best_d)

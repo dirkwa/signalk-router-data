@@ -335,7 +335,7 @@
     "max_lon": -4.30303
    },
    "filename": "nws_scotland_clyde_sep_native_lat.grb2",
-   "sha256": "36c3a562dd7b73d50108f102aca360eb2af8fc0d49fd267e99e04b9e3ec43a1b",
+   "sha256": "52f3b3182d905ca2ef7e46345dd76824de32adf322a64e70fa98664ef66276cc",
    "size_bytes": 21527,
    "from_datum": "model_native",
    "to_datum": "lat",
@@ -369,7 +369,7 @@
     "max_lon": -0.818181
    },
    "filename": "nws_solent_sep_native_lat.grb2",
-   "sha256": "5042eda1f09869fe2d636462ee60d0e55a088d8a07b767bf6442ba0d9beb4ee7",
+   "sha256": "69285bcbdd8cdcf20dbb5cfbaf8cfc22dacf6e24ba8436d1236429bd38e0dd45",
    "size_bytes": 10819,
    "from_datum": "model_native",
    "to_datum": "lat",
@@ -454,7 +454,7 @@
     "max_lon": 168.6
    },
    "filename": "stofs_new_caledonia_sep_msl_lat.grb2",
-   "sha256": "2ff41d34272a2cbf86465e9fa96ab804f7180c2bb1071c1e1717b9613b7a9c00",
+   "sha256": "6d2e3be98acb550194a52f86fdaacc819a1831de70deb2ef99edff6a120c44d0",
    "size_bytes": 93912,
    "from_datum": "msl",
    "to_datum": "lat",

@@ -4,4 +4,6 @@ scipy
 xarray
 netCDF4
 tifffile
+# PROJ grids use the floating-point predictor, which tifffile decodes through imagecodecs
+imagecodecs
 pyTMD>=3.1
