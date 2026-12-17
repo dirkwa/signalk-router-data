@@ -323,7 +323,8 @@ def compare(manifest, committed_path, only=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", default="/tmp/datum_separation")
-    parser.add_argument("--regions", default=None, help="Comma-separated region ids (default: all)")
+    parser.add_argument("--regions", default=None, help="Comma-separated region ids (default: all); the list "
+                             "written and --check then cover only these")
     parser.add_argument("--surface", default=DEFAULT_SURFACE, help="MSL-LAT surface (MSLLAT2)")
     parser.add_argument("--check", metavar="MANIFEST", default=None,
                         help="Exit 3 unless the rebuilt grids are those MANIFEST lists "
