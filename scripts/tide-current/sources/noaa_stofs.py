@@ -28,9 +28,15 @@ Government work.
 """
 
 import json
+import os
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from catalog_waterlevel import emit  # noqa: E402
+
 PUBLISH_TO_CATALOG = True
+PUBLISH_WATERLEVEL_TO_CATALOG = True
+WATERLEVEL_ATTRIBUTION = "Source: NOAA/NOS/OCS STOFS-2D-Global, public domain. Not an official NOAA product."
 
 GITHUB_RELEASE_BASE = "https://github.com/marcelrv/signalk-router-data/releases/download/stofs-currents-latest"
 
@@ -52,8 +58,10 @@ REGIONS = {
         "bounds": {"min_lat": -23.2, "max_lat": -18.8, "min_lon": 163.4, "max_lon": 168.6},
         "target_res_deg": TARGET_RES_DEG,
         "bits_per_value": BITS_PER_VALUE,
-        # zeta is bias corrected to local mean sea level: <rid>_wl_msl.grb2.
+        # zeta is bias corrected to local mean sea level by NOAA:
+        # <rid>_wl_msl.grb2, the provider's own field.
         "vertical_datum": "msl",
+        "datum_method": "provider_field",
         "forecast_hours": 72,
         "max_forecast_hours": 96,
     },
@@ -129,7 +137,9 @@ def main() -> None:
         json.dump([], sys.stdout)
         print()
         return
-    json.dump(build_source(), sys.stdout, indent=2)
+    json.dump(emit(build_source(), REGIONS, GITHUB_RELEASE_BASE, PUBLISH_WATERLEVEL_TO_CATALOG,
+                   WATERLEVEL_ATTRIBUTION),
+              sys.stdout, indent=2)
     print()
 
 

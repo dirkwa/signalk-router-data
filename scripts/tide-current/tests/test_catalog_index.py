@@ -126,7 +126,8 @@ def test_method_datum_pairs(datum, method, tag):
 
 @pytest.mark.parametrize("datum,method", [
     ("model_native", "raw"), ("msl", "model_mdt"), ("msl", "model_mean"), ("lat", "official_grid"),
-    ("lat", "tide_model_grid"), ("mllw", "provider_field"), ("chs_cd", "official_grid"),
+    ("lat", "tide_model_grid"), ("mllw", "provider_field"), ("msl", "provider_field"),
+    ("chs_cd", "official_grid"),
     ("igld85", "official_grid"), ("lwd", "official_grid"),
 ])
 def test_valid_pairs_with_tags(datum, method):
@@ -212,7 +213,7 @@ def test_good_separation_source():
     ({"size_bytes": 0}, "size_bytes"),
     ({"size_bytes": True}, "size_bytes"),
     ({"datum_method": "raw"}, "not a separation"),
-    ({"datum_method": "provider_field"}, "not allowed"),
+    ({"from_datum": "chs_cd", "datum_method": "provider_field"}, "not allowed"),
     ({"datum_method": None}, "unknown datum_method"),
     ({"region_id": ""}, "region_id"),
 ])
@@ -455,7 +456,7 @@ def test_template_file_fields_required(field, value, needle):
     ("model_native", "msl", "model_mdt", True),     # per-region model grid
     ("msl", "lat", "raw", False),                   # raw is no separation
     ("model_native", "msl", "raw", False),
-    ("msl", "lat", "provider_field", False),        # allowed for neither end
+    ("chs_cd", "lat", "provider_field", False),     # allowed for neither end
 ])
 def test_separation_method_either_end(frm, to, method, ok):
     errs = errors_of(sep_source(from_datum=frm, to_datum=to, datum_method=method))

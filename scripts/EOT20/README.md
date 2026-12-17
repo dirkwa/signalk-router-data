@@ -6,7 +6,8 @@ chart datum (LAT) lies below mean sea level, worldwide.
 Ocean models give the water level (`zos`) about mean sea level, while
 charted depths are mostly on LAT. A consumer adds the separation to a water
 level to get its height above LAT, which a plotter can add to charted
-depths. A separation
+depths. scripts/tide-current/generate_datum_separation.py samples it onto
+each water-level region's grid (catalog source `lat_separation`). A separation
 that is too large claims water that is not there, so wherever the data is
 uncertain the file errs towards less water.
 

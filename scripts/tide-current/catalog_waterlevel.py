@@ -17,6 +17,7 @@ See specs/tide-current-catalog.md (water level) for the format.
 import copy
 import sys
 
+import datum_separation
 from datum_vocab import DATUM_TAGS, METHODS_FOR_DATUM, wl_filename
 
 _NOT_CHART_DATUM = ("Model level, NOT chart datum: do not add it to charted depths or "
@@ -84,6 +85,7 @@ def waterlevel_source(currents_source: dict, regions: dict, release_base: str,
     is the licence/credit text of the data provider, added to the description.
     """
     base = release_base.rstrip("/")
+    separations = datum_separation.load()
     files = []
     resolved = []
     for cf in currents_source["files"]:
@@ -107,11 +109,16 @@ def waterlevel_source(currents_source: dict, regions: dict, release_base: str,
             "vertical_datum": datum,
             "datum_method": method,
         })
+        conversions = datum_separation.conversions_for(currents_source["id"], rid, datum,
+                                                       separations)
+        if conversions:
+            files[-1]["datum_conversions"] = conversions
     if not files:
         return None
 
     polygons = [p for f in files for p in _polygons(f["boundary_geometry"])]
-    tags = [t for t in currents_source.get("tags", []) if t not in ("ocean-currents", "high-density")]
+    tags = [t for t in currents_source.get("tags", [])
+            if t not in ("ocean-currents", "high-density", "water-level")]
     tags += ["water-level"]
     if any(d == "model_native" for d, _ in resolved):
         tags += ["model-datum"]

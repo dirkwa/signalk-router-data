@@ -1,0 +1,76 @@
+name: Generate LAT Datum Separation Grids
+
+# Static grids that turn the water-level forecasts into levels above LAT
+# (scripts/tide-current/generate_datum_separation.py). The catalog lists
+# them from scripts/tide-current/datum_separation.json with their hashes, so
+# a rebuild is uploaded only when it is byte for byte that list; otherwise
+# the run fails and names the grids that changed (a region's grid or an
+# input moved), and the list is replaced in a commit.
+#
+# Runs after a change of the grids' inputs on main, once a month to notice
+# a changed water-level grid or CMEMS static file, and by hand.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'datums/msl-lat.gz'
+      - 'scripts/tide-current/datum_separation.json'
+      - 'scripts/tide-current/generate_datum_separation.py'
+      - 'scripts/tide-current/msl_lat_surface.py'
+      - '.github/workflows/generate-datum-separation.yml'
+  schedule:
+    - cron: '0 6 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datum-separation
+  cancel-in-progress: false
+
+env:
+  PUBLISH: 'true'
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: |
+          pip install -q numpy xarray netCDF4 eccodes
+
+      - name: Generate separation grids
+        run: |
+          python scripts/tide-current/generate_datum_separation.py \
+            --output-dir ./datum-separation \
+            --check scripts/tide-current/datum_separation.json
+          ls -lh ./datum-separation/
+
+      # The rebuilt list, to replace the committed one when the check fails.
+      - name: Keep the rebuilt list as a workflow artifact
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: datum-separation
+          path: ./datum-separation/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload grids to GitHub Release
+        if: ${{ env.PUBLISH == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_upload.py datum-separation ./datum-separation/*.grb2 \
+            --repo "${{ github.repository }}" \
+            --title "Datum Separation Grids (water level to LAT)" \
+            --notes "Static GRIB2 grids that turn the water-level forecasts into levels above Lowest Astronomical Tide (level_lat = level + separation), one per region on the grid of its water-level file. Listed with their hashes in tide-current-index.json (type grib2-datum-separation). LAT below mean sea level: datums/msl-lat.gz (see scripts/EOT20/README.md for sources and licences). Not for navigation."

@@ -15,6 +15,7 @@ import sys
 import pytest
 
 import catalog_waterlevel as cw
+import datum_separation
 import datum_vocab
 import generate_index as gi
 import source_type_labels as stl
@@ -29,6 +30,10 @@ if SOURCES_DIR not in sys.path:
 WL_COLLECTORS = ["cmems_ibi", "cmems_nws", "cmems_med", "cmems_bal", "nos_ofs", "eccc_ciops", "norkyst",
                  "rws_dcsm"]
 ALL_COLLECTORS = WL_COLLECTORS
+# Collectors of water levels on another datum (STOFS: msl) and of the LAT
+# separation grids, which the index needs for the water-level files'
+# datum_conversions to resolve.
+INDEX_COLLECTORS = ALL_COLLECTORS + ["noaa_stofs", "lat_separation"]
 EXPECTED_WL_FILES = {"cmems_ibi": 4, "cmems_nws": 12, "cmems_med": 10, "cmems_bal": 10,
                      "nos_ofs": 15, "eccc_ciops": 9, "norkyst": 4, "rws_dcsm": 2}
 VOLATILE = ("last_checked", "generated")
@@ -96,11 +101,11 @@ for name in sys.argv[2:]:
     sizes[name] = len(json.loads(buf.getvalue()))
 print(json.dumps(sizes))
 '''
-    r = subprocess.run([sys.executable, "-c", code, TC, *ALL_COLLECTORS],
+    r = subprocess.run([sys.executable, "-c", code, TC, *INDEX_COLLECTORS],
                        capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     sizes = json.loads(r.stdout)
-    assert sizes == {k: 2 for k in WL_COLLECTORS}
+    assert sizes == {**{k: 2 for k in WL_COLLECTORS}, "noaa_stofs": 2, "lat_separation": 1}
 
 
 # --- builder ------------------------------------------------------------------
@@ -203,7 +208,7 @@ def test_collector_emits_currents_and_waterlevel(name, capsys):
         assert f["currents_region_id"] in cur_regions
         assert f["url_template"].rsplit("/", 1)[1] == f"{f['currents_region_id']}_wl_native.grb2"
     assert gi.validate_source(wl, name) == [] and gi.validate_source(cur, name) == []
-    assert gi.check_cross_source(out)[1] == []
+    assert gi.check_cross_source(out + [datum_separation.source()])[1] == []
 
 
 def test_dcsm_emits_waterlevel(capsys):
@@ -341,7 +346,7 @@ def test_builder_multipolygon_geometry():
 
 def collector_index(capsys):
     fragments = []
-    for name in ALL_COLLECTORS:
+    for name in INDEX_COLLECTORS:
         accepted, errs = gi.accept_fragments(run_collector(name, capsys), name)
         assert errs == []
         fragments.extend(accepted)
@@ -353,10 +358,12 @@ def collector_index(capsys):
 def test_index_from_collectors(capsys):
     index = collector_index(capsys)
     assert index["catalog_schema_version"] == "1.1.0"
-    assert index["source_count"] == 8 + 8
+    assert index["source_count"] == 9 + 9 + 1
     wl = [s for s in index["sources"] if s["type"] == "grib2-waterlevel"]
-    assert sum(len(s["files"]) for s in wl) == 66
-    assert "rws_dcsm_waterlevel" in [s["id"] for s in wl]
+    assert sum(len(s["files"]) for s in wl) == 67
+    assert {"rws_dcsm_waterlevel", "noaa_stofs_waterlevel"} <= {s["id"] for s in wl}
+    assert [s["id"] for s in index["sources"] if s["type"] == "grib2-datum-separation"] == \
+        ["lat_separation"]
 
 
 def test_opencpn_catalog_has_no_waterlevel(capsys):
@@ -367,7 +374,7 @@ def test_opencpn_catalog_has_no_waterlevel(capsys):
     assert "waterlevel" not in text and "_wl_" not in text
     currents_only = {**index, "sources": [s for s in index["sources"] if s["type"] == "grib2"]}
     assert oc.build_catalog(currents_only, "https://example.org/x") == (catalog, manifests)
-    assert len(catalog["sources"]) == 8
+    assert len(catalog["sources"]) == 9
 
 
 def test_coverage_filter():

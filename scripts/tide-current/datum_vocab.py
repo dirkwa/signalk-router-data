@@ -42,7 +42,7 @@ DATUM_METHODS = ("raw", "model_mdt", "model_mean", "provider_field",
 # Method -> datums it may be used with, and the reverse.
 METHODS_FOR_DATUM = {
     "model_native": ("raw",),
-    "msl": ("model_mdt", "model_mean", "official_grid"),
+    "msl": ("model_mdt", "model_mean", "provider_field", "official_grid"),
     "lat": ("official_grid", "tide_model_grid"),
     "mllw": ("provider_field", "official_grid"),
     "chs_cd": ("official_grid",),
